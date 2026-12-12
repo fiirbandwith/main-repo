@@ -405,41 +405,25 @@
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Prag Încredere / Sensibilitate</span>
-                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.28</span>
+                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.22</span>
               </div>
-              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.28" class="w-full accent-indigo-500" />
+              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.22" class="w-full accent-indigo-500" />
             </div>
 
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Dimensiune Medie Persoană (px)</span>
-                <span id="val-person-px" class="font-mono text-cyan-300 font-semibold">10px</span>
+                <span id="val-person-px" class="font-mono text-cyan-300 font-semibold">8px</span>
               </div>
-              <input id="slider-person-px" type="range" min="5" max="36" step="1" value="10" class="w-full accent-cyan-500" />
+              <input id="slider-person-px" type="range" min="4" max="32" step="1" value="8" class="w-full accent-cyan-500" />
             </div>
 
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Densitate Minimă Contrast</span>
-                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">26</span>
+                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">18</span>
               </div>
-              <input id="slider-contrast" type="range" min="5" max="80" step="1" value="26" class="w-full accent-amber-500" />
-            </div>
-
-            <div>
-              <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Dimensiune Medie Persoană (px)</span>
-                <span id="val-person-px" class="font-mono text-cyan-300 font-semibold">9px</span>
-              </div>
-              <input id="slider-person-px" type="range" min="5" max="36" step="1" value="9" class="w-full accent-cyan-500" />
-            </div>
-
-            <div>
-              <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Densitate Minimă Contrast</span>
-                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">14</span>
-              </div>
-              <input id="slider-contrast" type="range" min="1" max="80" step="1" value="14" class="w-full accent-amber-500" />
+              <input id="slider-contrast" type="range" min="4" max="70" step="1" value="18" class="w-full accent-amber-500" />
             </div>
 
             <div>
@@ -1092,22 +1076,24 @@
         CANVAS_H
       );
 
-      // Pas fin de 3px pentru localizarea precisă a centrului fiecărei persoane (fără grilă grosieră)
-      const gridStep = 3;
+      // Pas fin de 2px pentru a separa persoanele apropiate din mulțimile dense
+      const gridStep = 2;
       const gw = Math.floor(CANVAS_W / gridStep);
       const gh = Math.floor(CANVAS_H / gridStep);
       const responseMap = new Float32Array(gw * gh);
       const radiusMap = new Float32Array(gw * gh);
 
-      // Prag efectiv calibrat: elimină zgomotul de sol/iarbă și păstrează persoanele distincte
-      const effectiveThreshold = Math.max(6, minContrast * (0.72 + confThresh * 0.85));
+      // Prag calibrat pe contrast local + sensibilitate
+      const effectiveThreshold = Math.max(5, minContrast * (0.55 + confThresh * 0.95));
 
       for (let gy = 5; gy < gh - 5; gy++) {
         const y = gy * gridStep;
-        // Gradient de perspectivă: persoane mai mici sus (lângă Mainstage), mai mari jos (spre poartă)
-        const perspFactor = 0.58 + (y / CANVAS_H) * 0.85;
-        const r = Math.max(2, Math.round(basePersonPx * 0.42 * perspFactor));
-        const offset = Math.max(r * 2 + 1, Math.round(r * 2.4));
+        // Gradient de perspectivă: 0.50x lângă Mainstage (4-6px) până la 1.45x lângă poartă (11-15px)
+        const perspFactor = 0.50 + (y / CANVAS_H) * 0.95;
+        const pSize = Math.max(4, basePersonPx * perspFactor);
+        const r = Math.max(1, Math.round(pSize * 0.30));
+        const offset = Math.max(r * 2 + 1, Math.round(pSize * 0.72));
+        const diagOff = Math.max(2, Math.round(offset * 0.72));
 
         for (let gx = 5; gx < gw - 5; gx++) {
           const x = gx * gridStep;
@@ -1122,20 +1108,22 @@
           const cG = boxMean(sumG, stride, cx1, cy1, cx2, cy2);
           const cB = boxMean(sumB, stride, cx1, cy1, cx2, cy2);
 
-          // 4 vecini cardinali (N, S, E, V) pentru a deosebi un corp 2D compact de o muchie 1D (cort/gard/cablu)
-          const dirs = [
+          // 8 vecini organizați pe 4 axe opuse: (N,S), (E,V), (NV,SE), (NE,SV)
+          const neighbors = [
             [x, y - offset],
             [x, y + offset],
             [x - offset, y],
             [x + offset, y],
+            [x - diagOff, y - diagOff],
+            [x + diagOff, y + diagOff],
+            [x + diagOff, y - diagOff],
+            [x - diagOff, y + diagOff],
           ];
 
-          const diffs = [0, 0, 0, 0];
-          let validDirs = 0;
-
-          for (let d = 0; d < 4; d++) {
-            const nx = dirs[d][0];
-            const ny = dirs[d][1];
+          const d = new Float32Array(8);
+          for (let i = 0; i < 8; i++) {
+            const nx = neighbors[i][0];
+            const ny = neighbors[i][1];
             const nx1 = Math.max(0, nx - r);
             const ny1 = Math.max(0, ny - r);
             const nx2 = Math.min(CANVAS_W, nx + r + 1);
@@ -1151,26 +1139,29 @@
             const rgbDiff = Math.sqrt(
               ((cR - nR) * (cR - nR) + (cG - nG) * (cG - nG) + (cB - nB) * (cB - nB)) / 3
             );
-            diffs[validDirs++] = 0.62 * lumDiff + 0.38 * rgbDiff;
+            d[i] = 0.58 * lumDiff + 0.42 * rgbDiff;
           }
 
-          if (validDirs < 4) continue;
+          // Pe o linie/muchie (cablu, gard, margine cort), ambele capete ale axei liniei au contrast ~0.
+          // Pe o persoană (chiar și umăr la umăr în mulțime), fiecare axă are contrast ridicat pe cel puțin un capăt.
+          const axisV = Math.max(d[0], d[1]);
+          const axisH = Math.max(d[2], d[3]);
+          const axisD1 = Math.max(d[4], d[5]);
+          const axisD2 = Math.max(d[6], d[7]);
 
-          // Sortare crescătoare a celor 4 contraste direcționale
-          diffs.sort((a, b) => a - b);
-          // Pe o linie/muchie (tent edge, cablu, schelă), diffs[0] și diffs[1] sunt aproape 0!
-          // Pe o persoană (cap/umeri), cel puțin 3 din 4 direcții au contrast puternic (diffs[1] mare).
-          const isoScore = 0.65 * diffs[1] + 0.35 * ((diffs[0] + diffs[1] + diffs[2] + diffs[3]) * 0.25);
+          const minAxisContrast = Math.min(axisV, axisH, axisD1, axisD2);
+          const meanContrast = (d[0] + d[1] + d[2] + d[3] + d[4] + d[5] + d[6] + d[7]) * 0.125;
+          const blobScore = 0.65 * minAxisContrast + 0.35 * meanContrast;
 
-          if (isoScore >= effectiveThreshold && diffs[0] >= effectiveThreshold * 0.35) {
+          if (blobScore >= effectiveThreshold) {
             const cellIdx = gy * gw + gx;
-            responseMap[cellIdx] = isoScore;
-            radiusMap[cellIdx] = basePersonPx * perspFactor;
+            responseMap[cellIdx] = blobScore;
+            radiusMap[cellIdx] = pSize;
           }
         }
       }
 
-      // Extragere strictă de maxime locale 2D (elimină complet orice grilă uniformă)
+      // Extragere strictă de maxime locale 2D (o singură detecție per persoană)
       const tracks = [];
       let tid = 1;
 
@@ -1181,7 +1172,7 @@
           if (val <= 0) continue;
 
           const pSize = radiusMap[idx];
-          const supCells = Math.max(1, Math.round((pSize * 0.78) / gridStep));
+          const supCells = Math.max(1, Math.round((pSize * 0.62) / gridStep));
 
           let isPeak = true;
           for (let dy = -supCells; dy <= supCells && isPeak; dy++) {
@@ -1203,9 +1194,9 @@
 
           const cx = gx * gridStep;
           const cy = gy * gridStep;
-          const boxW = Math.max(6, Math.round(pSize));
-          const boxH = Math.max(8, Math.round(boxW * 1.35));
-          const score = Math.min(0.98, 0.35 + (val - effectiveThreshold) / 75);
+          const boxW = Math.max(5, Math.round(pSize));
+          const boxH = Math.max(7, Math.round(boxW * 1.35));
+          const score = Math.min(0.98, 0.30 + (val - effectiveThreshold) / 70);
 
           tracks.push({
             track_id: `${cam.id}_p_${tid++}`,
