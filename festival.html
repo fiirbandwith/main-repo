@@ -387,6 +387,25 @@
                 <button id="btn-cancel-roi" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]">Anulează</button>
               </div>
             </div>
+
+            <!-- Zone de Excepție Manuale per Cameră -->
+            <button id="btn-mode-exclude" class="w-full py-2 px-2.5 rounded-lg text-xs font-bold bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-500/50 transition shadow-sm">
+              🚫 Adaugă Zonă Excepție (Click & Drag / Poligon)
+            </button>
+
+            <div id="exclude-creator-box" class="hidden p-2.5 rounded-lg bg-rose-950/50 border border-rose-500/50 space-y-2">
+              <p class="text-[11px] text-rose-200 leading-snug">
+                <strong>Trage un dreptunghi</strong> peste structură pe video SAU <strong>dă click pe colțuri</strong> (<span id="exclude-pts-count">0</span> pct).
+              </p>
+              <input id="exclude-name-input" type="text" placeholder="Nume opțional (ex: Turn FOH, Cort)" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white" />
+              <div class="flex gap-1.5">
+                <button id="btn-undo-exclude" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]" title="Șterge ultimul punct">↩ Undo</button>
+                <button id="btn-save-exclude" type="button" class="flex-1 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold">✓ Salvează</button>
+                <button id="btn-cancel-exclude" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">✕</button>
+              </div>
+            </div>
+
+            <div id="exclude-zones-list" class="space-y-1"></div>
           </div>
 
           <!-- Parametri CV -->
@@ -447,19 +466,36 @@
 
         <!-- COLOANA 2 (5 col): Feed Video / Imagine al Camerei Selectate -->
         <div class="lg:col-span-5 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex flex-col">
-          <div class="px-3.5 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-            <span id="cc-video-header" class="text-xs font-bold text-white">Feed Input: CAM-01: Mainstage Aerian</span>
-            <span id="cc-video-stats" class="text-[11px] font-mono text-emerald-400">0 valide • 0 excluse</span>
+          <div class="px-3.5 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
+            <span id="cc-video-header" class="text-xs font-bold text-white truncate">Feed Input: CAM-01: Mainstage Aerian</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-quick-exclude-top" type="button" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[11px] font-semibold transition">
+                🚫 + Excepție
+              </button>
+              <span id="cc-video-stats" class="text-[11px] font-mono text-emerald-400">0 valide</span>
+            </div>
           </div>
-          <div class="flex-1 flex items-center justify-center bg-slate-950">
-            <canvas id="cc-camera-canvas" width="960" height="640" class="cursor-crosshair"></canvas>
+          <div class="flex-1 flex items-center justify-center bg-slate-950 relative">
+            <canvas id="cc-camera-canvas" width="960" height="640" class="cursor-crosshair select-none"></canvas>
+
+            <!-- Bară flotantă rapidă peste video când se desenează o excepție -->
+            <div id="canvas-exclude-hud" class="hidden absolute top-2.5 left-2.5 right-2.5 z-10 px-3 py-2 rounded-xl bg-slate-950/90 border border-rose-500/60 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shadow-lg">
+              <span class="text-[11px] text-rose-200 font-medium">
+                🚫 <strong>Mod Excepție:</strong> Trage dreptunghi sau click colțuri (dublu-click pt. închidere)
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button id="hud-undo-exclude" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">↩ Undo</button>
+                <button id="hud-save-exclude" type="button" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[11px] font-bold text-white">✓ Salvează</button>
+                <button id="hud-cancel-exclude" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">✕ Ieși</button>
+              </div>
+            </div>
           </div>
           <div class="px-3 py-2 bg-slate-900/80 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <div class="flex items-center gap-3">
-              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm bg-emerald-400"></i> În limitele FOV</span>
-              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm bg-slate-500"></i> Exclus (afară FOV)</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm bg-emerald-400"></i> Persoane active</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm bg-rose-500"></i> Zonă excepție manuală</span>
             </div>
-            <span class="font-mono text-[10px]">Click pe imagine pentru P1–P4 sau ROI</span>
+            <span class="font-mono text-[10px]">Trage dreptunghi sau click colțuri pe video</span>
           </div>
         </div>
 
@@ -679,7 +715,16 @@
           map_center: [...z.map_center],
         })),
 
+        exclusionZones: (cfg.exclusionZones || []).map((ez) => ({
+          zone_id: ez.zone_id,
+          polygon: ez.polygon.map((p) => [...p]),
+          map_polygon: (ez.map_polygon || []).map((p) => [...p]),
+          blockedCount: 0,
+        })),
+
         simulateIncident: false,
+        detectionDirty: true,
+        lastDetectSignature: '',
         simAgents: createCameraAgents(cfg.demoPreset),
         lastPos2D: new Map(),
         dwellSec: new Map(),
@@ -765,15 +810,28 @@
       frameIdx: 0,
       startTimeMs: performance.now(),
       lastLoopTimeMs: performance.now(),
-
-      interactionMode: 'none', // 'none' | 'place_cam' | 'draw_fov' | 'calib4' | 'measure' | 'roi'
+      interactionMode: 'none', // 'none' | 'place_cam' | 'draw_fov' | 'calib4' | 'measure' | 'roi' | 'exclude'
       tempCamPts: [],
       tempMapPts: [],
       tempFovPts: [],
       tempMeasurePts: [],
       tempRoiPts: [],
+      tempExcludePts: [],
+      hoverCamPt: null,
+      isDraggingExclude: false,
+      dragExcludeStart: null,
+      dragExcludeCurrent: null,
+      lastCvTickMs: 0,
+      cvRoundRobinIdx: 0,
+      lastJsonDomUpdateMs: 0,
       lastGlobalTelemetry: null,
     };
+
+    function markAllCamerasDirty() {
+      for (const cam of state.cameras) {
+        cam.detectionDirty = true;
+      }
+    }
 
     function getSelectedCamera() {
       return state.cameras.find((c) => c.id === state.selectedCameraId) || state.cameras[0];
@@ -985,13 +1043,21 @@
      * 4. MOTOR DETECȚIE HIGH-DENSITY CROWD (4-WAY BLOB ISOTROPY + SAHI NEURAL)
      * ============================================================================
      */
+    const INT_STRIDE = CANVAS_W + 1;
+    const INT_SIZE = INT_STRIDE * (CANVAS_H + 1);
+    const BUF_SUM_L = new Float32Array(INT_SIZE);
+    const BUF_SUM_R = new Float32Array(INT_SIZE);
+    const BUF_SUM_G = new Float32Array(INT_SIZE);
+    const BUF_SUM_B = new Float32Array(INT_SIZE);
+
+    const DENSE_STEP = 3;
+    const DENSE_GW = Math.floor(CANVAS_W / DENSE_STEP);
+    const DENSE_GH = Math.floor(CANVAS_H / DENSE_STEP);
+    const BUF_RESPONSE = new Float32Array(DENSE_GW * DENSE_GH);
+    const BUF_RADIUS = new Float32Array(DENSE_GW * DENSE_GH);
+
     function buildColorIntegralImages(rgbaData, w, h) {
-      const stride = w + 1;
-      const size = stride * (h + 1);
-      const sumL = new Float64Array(size);
-      const sumR = new Float64Array(size);
-      const sumG = new Float64Array(size);
-      const sumB = new Float64Array(size);
+      const stride = INT_STRIDE;
 
       for (let y = 0; y < h; y++) {
         let rL = 0;
@@ -1016,13 +1082,13 @@
 
           const idx = curRow + x + 1;
           const above = prevRow + x + 1;
-          sumL[idx] = sumL[above] + rL;
-          sumR[idx] = sumR[above] + rR;
-          sumG[idx] = sumG[above] + rG;
-          sumB[idx] = sumB[above] + rB;
+          BUF_SUM_L[idx] = BUF_SUM_L[above] + rL;
+          BUF_SUM_R[idx] = BUF_SUM_R[above] + rR;
+          BUF_SUM_G[idx] = BUF_SUM_G[above] + rG;
+          BUF_SUM_B[idx] = BUF_SUM_B[above] + rB;
         }
       }
-      return { sumL, sumR, sumG, sumB, stride };
+      return { sumL: BUF_SUM_L, sumR: BUF_SUM_R, sumG: BUF_SUM_G, sumB: BUF_SUM_B, stride };
     }
 
     function boxMean(intArr, stride, x1, y1, x2, y2) {
@@ -1076,20 +1142,21 @@
         CANVAS_H
       );
 
-      // Pas fin de 2px pentru a separa persoanele apropiate din mulțimile dense
-      const gridStep = 2;
-      const gw = Math.floor(CANVAS_W / gridStep);
-      const gh = Math.floor(CANVAS_H / gridStep);
-      const responseMap = new Float32Array(gw * gh);
-      const radiusMap = new Float32Array(gw * gh);
+      const gridStep = DENSE_STEP;
+      const gw = DENSE_GW;
+      const gh = DENSE_GH;
+      const responseMap = BUF_RESPONSE;
+      const radiusMap = BUF_RADIUS;
+      responseMap.fill(0);
 
       // Prag de bază calibrat pe contrast local + sensibilitate (identic pentru mulțimi dense)
       const baseThreshold = Math.max(5, minContrast * (0.55 + confThresh * 0.95));
       const candidateScores = [];
       let highEnergyCells = 0;
-      const totalEvalCells = Math.max(1, (gw - 10) * (gh - 10));
+      const totalEvalCells = Math.max(1, (gw - 8) * (gh - 8));
+      const d = new Float32Array(8);
 
-      for (let gy = 5; gy < gh - 5; gy++) {
+      for (let gy = 4; gy < gh - 4; gy++) {
         const y = gy * gridStep;
         // Gradient de perspectivă: 0.50x lângă Mainstage (4-6px) până la 1.45x lângă poartă (11-15px)
         const perspFactor = 0.50 + (y / CANVAS_H) * 0.95;
@@ -1098,7 +1165,7 @@
         const offset = Math.max(r * 2 + 1, Math.round(pSize * 0.72));
         const diagOff = Math.max(2, Math.round(offset * 0.72));
 
-        for (let gx = 5; gx < gw - 5; gx++) {
+        for (let gx = 4; gx < gw - 4; gx++) {
           const x = gx * gridStep;
 
           const cx1 = Math.max(0, x - r);
@@ -1123,7 +1190,6 @@
             [x - diagOff, y + diagOff],
           ];
 
-          const d = new Float32Array(8);
           for (let i = 0; i < 8; i++) {
             const nx = neighbors[i][0];
             const ny = neighbors[i][1];
@@ -1131,7 +1197,10 @@
             const ny1 = Math.max(0, ny - r);
             const nx2 = Math.min(CANVAS_W, nx + r + 1);
             const ny2 = Math.min(CANVAS_H, ny + r + 1);
-            if (nx2 <= nx1 || ny2 <= ny1) continue;
+            if (nx2 <= nx1 || ny2 <= ny1) {
+              d[i] = 0;
+              continue;
+            }
 
             const nL = boxMean(sumL, stride, nx1, ny1, nx2, ny2);
             const nR = boxMean(sumR, stride, nx1, ny1, nx2, ny2);
@@ -1139,14 +1208,10 @@
             const nB = boxMean(sumB, stride, nx1, ny1, nx2, ny2);
 
             const lumDiff = Math.abs(cL - nL);
-            const rgbDiff = Math.sqrt(
-              ((cR - nR) * (cR - nR) + (cG - nG) * (cG - nG) + (cB - nB) * (cB - nB)) / 3
-            );
+            const rgbDiff = (Math.abs(cR - nR) + Math.abs(cG - nG) + Math.abs(cB - nB)) * 0.24;
             d[i] = 0.58 * lumDiff + 0.42 * rgbDiff;
           }
 
-          // Pe o linie/muchie (cablu, gard, margine cort), ambele capete ale axei liniei au contrast ~0.
-          // Pe o persoană (chiar și umăr la umăr în mulțime), fiecare axă are contrast ridicat pe cel puțin un capăt.
           const axisV = Math.max(d[0], d[1]);
           const axisH = Math.max(d[2], d[3]);
           const axisD1 = Math.max(d[4], d[5]);
@@ -1167,9 +1232,7 @@
         }
       }
 
-      // Calibrare adaptivă pentru scene aerisite (puțini oameni pe iarbă/pământ/garduri metalice):
-      // Dacă < 6% din cadru are energie ridicată, ridicăm pragul peste zgomotul de fond al solului.
-      // În mulțimile dense (>= 6%), păstrăm exact baseThreshold ca să nu pierdem oameni.
+      // Calibrare adaptivă pentru scene aerisite (puțini oameni pe iarbă/pământ/garduri metalice)
       let effectiveThreshold = baseThreshold;
       const highEnergyRatio = highEnergyCells / totalEvalCells;
       if (highEnergyRatio < 0.06 && candidateScores.length > 20) {
@@ -1182,8 +1245,8 @@
       const tracks = [];
       let tid = 1;
 
-      for (let gy = 5; gy < gh - 5; gy++) {
-        for (let gx = 5; gx < gw - 5; gx++) {
+      for (let gy = 4; gy < gh - 4; gy++) {
+        for (let gx = 4; gx < gw - 4; gx++) {
           const idx = gy * gw + gx;
           const val = responseMap[idx];
           if (val < effectiveThreshold) continue;
@@ -1330,53 +1393,66 @@
      * 5. PROCESARE PER CAMERĂ & AGREGARE GLOBALĂ
      * ============================================================================
      */
-    async function processCameraFrame(cam, dt, timestampSec) {
+    async function processCameraFrame(cam, dt, timestampSec, runHeavyDetection = true) {
       const t0 = performance.now();
       const ctx = cam.offscreenCanvas.getContext('2d', { willReadFrequently: true });
-
-      if (cam.sourceMode === 'image' && cam.uploadedImage) {
-        ctx.drawImage(cam.uploadedImage, 0, 0, CANVAS_W, CANVAS_H);
-      } else if (cam.sourceMode === 'video' && cam.videoEl.readyState >= 2) {
-        ctx.drawImage(cam.videoEl, 0, 0, CANVAS_W, CANVAS_H);
-      } else {
-        renderCameraDemoFrame(cam, ctx, dt);
-      }
 
       const modelMode = document.getElementById('select-model').value;
       const confThresh = parseFloat(document.getElementById('slider-conf').value);
       const personPx = parseInt(document.getElementById('slider-person-px').value, 10);
       const minContrast = parseInt(document.getElementById('slider-contrast').value, 10);
+      const detectSig = `${modelMode}|${confThresh}|${personPx}|${minContrast}|${cam.simulateIncident}|${cam.sourceMode}|${Boolean(state.cocoModel)}`;
 
-      let rawTracks = [];
-      if (modelMode === 'dense_p2p') {
-        rawTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
-      } else if (modelMode === 'single_pass') {
-        rawTracks = state.cocoModel
-          ? await detectSinglePassCoco(cam.offscreenCanvas, cam, confThresh)
-          : detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
-      } else if (modelMode === 'sahi_4x4') {
-        if (state.cocoModel) {
-          if (performance.now() - cam.lastNeuralCache.ts > 650) {
+      const isStaticImageCached =
+        cam.sourceMode === 'image' &&
+        cam.uploadedImage &&
+        !cam.detectionDirty &&
+        cam.lastDetectSignature === detectSig;
+
+      let rawTracks = cam.lastRawTracks;
+
+      if (!isStaticImageCached && (runHeavyDetection || cam.detectionDirty)) {
+        if (cam.sourceMode === 'image' && cam.uploadedImage) {
+          ctx.drawImage(cam.uploadedImage, 0, 0, CANVAS_W, CANVAS_H);
+        } else if (cam.sourceMode === 'video' && cam.videoEl.readyState >= 2) {
+          ctx.drawImage(cam.videoEl, 0, 0, CANVAS_W, CANVAS_H);
+        } else {
+          renderCameraDemoFrame(cam, ctx, dt);
+        }
+
+        if (modelMode === 'dense_p2p') {
+          rawTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
+        } else if (modelMode === 'single_pass') {
+          rawTracks = state.cocoModel
+            ? await detectSinglePassCoco(cam.offscreenCanvas, cam, confThresh)
+            : detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
+        } else if (modelMode === 'sahi_4x4') {
+          if (state.cocoModel) {
+            if (cam.detectionDirty || performance.now() - cam.lastNeuralCache.ts > 1600) {
+              cam.lastNeuralCache = {
+                ts: performance.now(),
+                tracks: await detectWithSahiTiled(cam.offscreenCanvas, cam, confThresh, 4),
+              };
+            }
+            rawTracks = cam.lastNeuralCache.tracks;
+          } else {
+            rawTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
+          }
+        } else {
+          // hybrid_sahi: combină detecția densă multi-scală cu SAHI neural 3x3
+          const denseTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
+          if (state.cocoModel && (cam.detectionDirty || performance.now() - cam.lastNeuralCache.ts > 1600)) {
             cam.lastNeuralCache = {
               ts: performance.now(),
-              tracks: await detectWithSahiTiled(cam.offscreenCanvas, cam, confThresh, 4),
+              tracks: await detectWithSahiTiled(cam.offscreenCanvas, cam, Math.max(confThresh, 0.18), 3),
             };
           }
-          rawTracks = cam.lastNeuralCache.tracks;
-        } else {
-          rawTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
+          const neuralTracks = state.cocoModel ? cam.lastNeuralCache.tracks : [];
+          rawTracks = runSpatialNMS([...neuralTracks, ...denseTracks], 0.38);
         }
-      } else {
-        // hybrid_sahi: combină detecția densă multi-scală cu SAHI neural 3x3
-        const denseTracks = detectDenseCrowdMultiscale(ctx, cam, confThresh, personPx, minContrast);
-        if (state.cocoModel && performance.now() - cam.lastNeuralCache.ts > 650) {
-          cam.lastNeuralCache = {
-            ts: performance.now(),
-            tracks: await detectWithSahiTiled(cam.offscreenCanvas, cam, Math.max(confThresh, 0.18), 3),
-          };
-        }
-        const neuralTracks = state.cocoModel ? cam.lastNeuralCache.tracks : [];
-        rawTracks = runSpatialNMS([...neuralTracks, ...denseTracks], 0.38);
+
+        cam.detectionDirty = false;
+        cam.lastDetectSignature = detectSig;
       }
 
       const validPoints = [];
@@ -1385,11 +1461,34 @@
       for (const z of cam.zones) {
         zoneCurrentIds.set(z.zone_id, new Set());
       }
+      for (const ez of cam.exclusionZones) {
+        ez.blockedCount = 0;
+      }
 
       const camAlerts = [];
 
       for (const tr of rawTracks) {
         const [fx, fy] = tr.foot_point;
+        const cx = (tr.bbox[0] + tr.bbox[2]) * 0.5;
+        const cy = (tr.bbox[1] + tr.bbox[3]) * 0.5;
+
+        // Verifică dacă detecția cade într-o zonă de excepție definită manual pe această cameră
+        let inManualExclusion = false;
+        for (const ez of cam.exclusionZones) {
+          if (pointInPolygon([fx, fy], ez.polygon) || pointInPolygon([cx, cy], ez.polygon)) {
+            inManualExclusion = true;
+            ez.blockedCount = (ez.blockedCount || 0) + 1;
+            break;
+          }
+        }
+
+        if (inManualExclusion) {
+          tr.is_excluded_zone = true;
+          tr.is_valid_fov = false;
+          continue;
+        }
+
+        tr.is_excluded_zone = false;
         const [mx, my] = applyHomography(cam.H, fx, fy);
         const inMapBounds = mx >= 0 && mx <= CANVAS_W && my >= 0 && my <= CANVAS_H;
         const inFov = !cam.clipToFov || pointInPolygon([mx, my], cam.fovPolygonMap);
@@ -1481,7 +1580,7 @@
         });
       }
 
-      const inferMs = performance.now() - t0;
+      const inferMs = isStaticImageCached ? 0.1 : performance.now() - t0;
       cam.lastRawTracks = rawTracks;
       cam.lastValidPoints2D = validPoints;
       cam.lastQueues = camQueues;
@@ -1903,15 +2002,63 @@
         }
       }
 
-      // Detecții pe feed-ul camerei
+      // Poligon zonă de excepție în curs de desenare (dreptunghi drag SAU poligon click-by-click)
+      if (state.interactionMode === 'exclude') {
+        if (state.isDraggingExclude && state.dragExcludeStart && state.dragExcludeCurrent) {
+          const [x1, y1] = state.dragExcludeStart;
+          const [x2, y2] = state.dragExcludeCurrent;
+          const rx = Math.min(x1, x2);
+          const ry = Math.min(y1, y2);
+          const rw = Math.abs(x2 - x1);
+          const rh = Math.abs(y2 - y1);
+
+          vCtx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+          vCtx.strokeStyle = '#fb7185';
+          vCtx.lineWidth = 2.5;
+          vCtx.setLineDash([6, 4]);
+          vCtx.fillRect(rx, ry, rw, rh);
+          vCtx.strokeRect(rx, ry, rw, rh);
+          vCtx.setLineDash([]);
+        } else if (state.tempExcludePts.length > 0) {
+          vCtx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+          vCtx.strokeStyle = '#f43f5e';
+          vCtx.lineWidth = 2.5;
+          vCtx.setLineDash([6, 4]);
+          vCtx.beginPath();
+          state.tempExcludePts.forEach(([px, py], idx) => {
+            if (idx === 0) vCtx.moveTo(px, py);
+            else vCtx.lineTo(px, py);
+          });
+          if (state.hoverCamPt) {
+            vCtx.lineTo(state.hoverCamPt[0], state.hoverCamPt[1]);
+          }
+          if (state.tempExcludePts.length >= 3) {
+            vCtx.closePath();
+            vCtx.fill();
+          }
+          vCtx.stroke();
+          vCtx.setLineDash([]);
+
+          state.tempExcludePts.forEach(([px, py], idx) => {
+            const isFirst = idx === 0 && state.tempExcludePts.length >= 3;
+            vCtx.fillStyle = isFirst ? '#34d399' : '#f43f5e';
+            vCtx.beginPath();
+            vCtx.arc(px, py, isFirst ? 7 : 5, 0, Math.PI * 2);
+            vCtx.fill();
+          });
+        }
+      }
+
+      // Detecții pe feed-ul camerei (nu mai desenăm punctele gri automate din afara FOV sau din zonele de excepție)
       const useCompact =
         document.getElementById('chk-compact-markers').checked && cam.lastRawTracks.length > 150;
 
       for (const tr of cam.lastRawTracks) {
+        if (!tr.is_valid_fov || tr.is_excluded_zone) continue;
+
         const [x1, y1, x2, y2] = tr.bbox;
         const [fx, fy] = tr.foot_point;
         const isFallen = tr.is_fallen;
-        const isValid = tr.is_valid_fov;
 
         if (isFallen) {
           vCtx.strokeStyle = '#f43f5e';
@@ -1925,18 +2072,16 @@
         }
 
         if (useCompact) {
-          vCtx.fillStyle = isValid ? '#10b981' : '#64748b';
+          vCtx.fillStyle = '#10b981';
           vCtx.beginPath();
           vCtx.arc(fx, (y1 + y2) * 0.5, 2.4, 0, Math.PI * 2);
           vCtx.fill();
         } else {
-          vCtx.strokeStyle = isValid ? '#10b981' : '#64748b';
+          vCtx.strokeStyle = '#10b981';
           vCtx.lineWidth = 1.6;
-          if (!isValid) vCtx.setLineDash([4, 3]);
           vCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-          vCtx.setLineDash([]);
 
-          vCtx.fillStyle = isValid ? '#fbbf24' : '#94a3b8';
+          vCtx.fillStyle = '#fbbf24';
           vCtx.beginPath();
           vCtx.arc(fx, fy, 2.5, 0, Math.PI * 2);
           vCtx.fill();
@@ -1960,10 +2105,28 @@
       });
 
       document.getElementById('cc-video-stats').textContent =
-        `${cam.lastStats.validCount} valide • ${cam.lastStats.clippedCount} excluse FOV (${cam.lastStats.inferMs.toFixed(0)} ms)`;
+        `${cam.lastStats.validCount} detectați • ${cam.exclusionZones.length} excepții (${cam.lastStats.inferMs.toFixed(0)} ms)`;
 
       // --- DREAPTA: EDITOR IZOLAT LIMITE & CALIBRARE PE HARTĂ ---
       drawBase2DMap(mCtx);
+
+      // Proiecția zonelor de excepție manuale pe harta de calibrare a camerei
+      for (const ez of cam.exclusionZones) {
+        if (!ez.map_polygon || ez.map_polygon.length < 3) continue;
+        mCtx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+        mCtx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+        mCtx.lineWidth = 1.5;
+        mCtx.setLineDash([4, 3]);
+        mCtx.beginPath();
+        ez.map_polygon.forEach(([px, py], idx) => {
+          if (idx === 0) mCtx.moveTo(px, py);
+          else mCtx.lineTo(px, py);
+        });
+        mCtx.closePath();
+        mCtx.fill();
+        mCtx.stroke();
+        mCtx.setLineDash([]);
+      }
 
       // Poligon limite FOV al acestei camere
       const fovPoly =
@@ -2093,6 +2256,36 @@
       document.getElementById('slider-cam-fov').value = cam.fovAngleDeg;
       document.getElementById('val-cam-fov').textContent = `${cam.fovAngleDeg}°`;
       document.getElementById('chk-clip-fov').checked = cam.clipToFov;
+      renderExclusionZonesList();
+    }
+
+    function renderExclusionZonesList() {
+      const cam = getSelectedCamera();
+      const listEl = document.getElementById('exclude-zones-list');
+      if (!listEl) return;
+
+      if (!cam.exclusionZones || cam.exclusionZones.length === 0) {
+        listEl.innerHTML = '';
+        return;
+      }
+
+      listEl.innerHTML = cam.exclusionZones
+        .map(
+          (ez, idx) => `
+          <div class="flex items-center justify-between px-2 py-1 rounded bg-rose-950/45 border border-rose-500/30 text-[11px]">
+            <span class="text-rose-200 truncate">🚫 ${ez.zone_id} <span class="text-rose-400 font-mono">(-${ez.blockedCount || 0})</span></span>
+            <button type="button" data-del-exclude="${idx}" class="text-rose-400 hover:text-white font-bold px-1.5" title="Șterge zona de excepție">✕</button>
+          </div>`
+        )
+        .join('');
+
+      listEl.querySelectorAll('[data-del-exclude]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.currentTarget.getAttribute('data-del-exclude'), 10);
+          cam.exclusionZones.splice(idx, 1);
+          renderExclusionZonesList();
+        });
+      });
     }
 
     function updateGlobalKPIs(telemetry, fps) {
@@ -2108,47 +2301,74 @@
           .map((q) => `${q.zone_id}: ${q.est_wait_min}m`)
           .join(' | ');
         document.getElementById('kpi-queues-sub').textContent = telemetry.queues
-          .map((q) => `${q.zone_id}: ${q.count} pers`)
+          .map((q) => `${q.zone_id}: ${q.count} pers (${q.service_rate_per_min}/min)`)
           .join(' • ');
       } else {
-        document.getElementById('kpi-queues-main').textContent = 'Nicio coadă activă';
+        document.getElementById('kpi-queues-main').textContent = 'Nicio zonă ROI';
+        document.getElementById('kpi-queues-sub').textContent = 'Timp estimat T = N / R';
       }
 
-      // Actualizare contor tab-uri camere
-      for (const cam of state.cameras) {
-        const tabBtn = document.querySelector(`[data-select-cam="${cam.id}"] span:last-child`);
-        if (tabBtn) tabBtn.textContent = String(cam.lastStats.validCount);
-      }
+      // Alerte Globale (#4 & #8)
+      const alertsBadge = document.getElementById('alerts-count-badge');
+      const alertsContainer = document.getElementById('alerts-container');
+      alertsBadge.textContent = `${telemetry.alerts.length} active`;
 
-      // Alerte Globale
-      document.getElementById('alerts-count-badge').textContent = `${telemetry.alerts.length} active`;
-      const alertsEl = document.getElementById('alerts-container');
       if (telemetry.alerts.length === 0) {
-        alertsEl.innerHTML =
-          '<div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">Flux normal în perimetrul festivalului — nicio îmbulzeală critică sau anomalie.</div>';
+        alertsContainer.innerHTML =
+          '<p class="text-xs text-slate-400 italic py-2">Flux normal — nicio îmbulzeală critică sau anomalie detectată.</p>';
       } else {
-        alertsEl.innerHTML = telemetry.alerts
-          .map(
-            (a) => `
-            <div class="p-2.5 rounded-lg ${a.type === 'ANOMALY' ? 'bg-rose-500/15 border-rose-500/40' : 'bg-amber-500/15 border-amber-500/40'} border text-xs space-y-1">
-              <div class="flex items-center justify-between font-bold ${a.type === 'ANOMALY' ? 'text-rose-300' : 'text-amber-300'}">
-                <span>[${a.severity}] ${a.type}</span>
-                <span class="font-mono text-[10px]">(${a.x}, ${a.y})</span>
-              </div>
-              <p class="text-slate-200">${a.message}</p>
-              <p class="text-[11px] text-slate-400 italic">${a.recommended_action}</p>
-            </div>`
-          )
+        alertsContainer.innerHTML = telemetry.alerts
+          .map((a) => {
+            const isCrit = a.type === 'ANOMALY';
+            const cls = isCrit
+              ? 'bg-rose-950/70 border-rose-500/50 text-rose-200'
+              : 'bg-amber-950/60 border-amber-500/50 text-amber-200';
+            return `
+              <div class="p-2 rounded-lg border ${cls} text-[11px] space-y-0.5">
+                <div class="font-bold">[${a.severity}] ${a.type}: ${a.message}</div>
+                <div class="text-[10px] opacity-85">${a.recommended_action}</div>
+              </div>`;
+          })
           .join('');
       }
 
-      // JSON Payload (limitat la primele 15 puncte pentru lizibilitate în DOM)
-      const previewTelemetry = {
-        ...telemetry,
-        points_2d: telemetry.points_2d.slice(0, 15),
-        points_2d_total_count: telemetry.points_2d.length,
-      };
-      document.getElementById('telemetry-json-view').textContent = JSON.stringify(previewTelemetry, null, 2);
+      // JSON Payload (throttled la 400ms pentru UI fluid la 60 FPS)
+      const nowMs = performance.now();
+      if (nowMs - state.lastJsonDomUpdateMs > 400) {
+        state.lastJsonDomUpdateMs = nowMs;
+        const previewTelemetry = {
+          ...telemetry,
+          points_2d: telemetry.points_2d.slice(0, 15),
+          points_2d_total_count: telemetry.points_2d.length,
+        };
+        document.getElementById('telemetry-json-view').textContent = JSON.stringify(previewTelemetry, null, 2);
+      }
+    }
+
+    function commitExclusionPolygon(polygonPts) {
+      if (!polygonPts || polygonPts.length < 3) return;
+      const cam = getSelectedCamera();
+      const inputEl = document.getElementById('exclude-name-input');
+      const name =
+        (inputEl && inputEl.value.trim()) ||
+        `Excepție ${cam.exclusionZones.length + 1}`;
+      const mappedPoly = polygonPts.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
+      cam.exclusionZones.push({
+        zone_id: name,
+        polygon: polygonPts.map((p) => [...p]),
+        map_polygon: mappedPoly,
+        blockedCount: 0,
+      });
+      if (inputEl) inputEl.value = '';
+      renderExclusionZonesList();
+      setInteractionMode('none');
+    }
+
+    function undoLastExclusionPoint() {
+      if (state.interactionMode === 'exclude' && state.tempExcludePts.length > 0) {
+        state.tempExcludePts.pop();
+        document.getElementById('exclude-pts-count').textContent = String(state.tempExcludePts.length);
+      }
     }
 
     function setInteractionMode(mode) {
@@ -2158,6 +2378,10 @@
       state.tempFovPts = [];
       state.tempMeasurePts = [];
       state.tempRoiPts = [];
+      state.tempExcludePts = [];
+      state.isDraggingExclude = false;
+      state.dragExcludeStart = null;
+      state.dragExcludeCurrent = null;
 
       const banner = document.getElementById('interaction-banner');
       const title = document.getElementById('interaction-title');
@@ -2166,6 +2390,8 @@
       document.getElementById('fov-draw-controls').classList.toggle('hidden', mode !== 'draw_fov');
       document.getElementById('measure-box').classList.toggle('hidden', mode !== 'measure');
       document.getElementById('roi-creator-box').classList.toggle('hidden', mode !== 'roi');
+      document.getElementById('exclude-creator-box').classList.toggle('hidden', mode !== 'exclude');
+      document.getElementById('canvas-exclude-hud').classList.toggle('hidden', mode !== 'exclude');
 
       if (mode === 'none') {
         banner.classList.add('hidden');
@@ -2191,6 +2417,10 @@
         title.textContent = 'Definire Zonă Coadă / Bar (ROI)';
         sub.textContent = 'Dă click pe colțurile zonei de așteptare direct pe Feed-ul Video (stânga), apoi salvează.';
         document.getElementById('roi-pts-count').textContent = '0';
+      } else if (mode === 'exclude') {
+        title.textContent = 'Definire Zonă Excepție Manuală (Structuri / Obstacole)';
+        sub.textContent = 'Trage un dreptunghi peste structură pe Feed-ul Video SAU dă click pe colțuri și dublu-click / Salvează.';
+        document.getElementById('exclude-pts-count').textContent = '0';
       }
     }
 
@@ -2337,6 +2567,7 @@
         if (file.type.startsWith('video/')) {
           cam.sourceMode = 'video';
           cam.sourceLabel = file.name;
+          cam.detectionDirty = true;
           cam.videoEl.src = url;
           cam.videoEl.loop = true;
           cam.videoEl.muted = true;
@@ -2347,6 +2578,7 @@
             cam.sourceMode = 'image';
             cam.sourceLabel = file.name;
             cam.uploadedImage = img;
+            cam.detectionDirty = true;
             syncSelectedCameraControls();
           };
           img.src = url;
@@ -2359,6 +2591,7 @@
         cam.sourceMode = 'demo';
         cam.sourceLabel = 'Simulare Demo';
         cam.uploadedImage = null;
+        cam.detectionDirty = true;
         cam.videoEl.pause();
         syncSelectedCameraControls();
       });
@@ -2366,6 +2599,7 @@
       document.getElementById('btn-incident').addEventListener('click', () => {
         const cam = getSelectedCamera();
         cam.simulateIncident = !cam.simulateIncident;
+        cam.detectionDirty = true;
         syncSelectedCameraControls();
       });
 
@@ -2391,6 +2625,8 @@
       document.getElementById('btn-mode-calib4').addEventListener('click', () => setInteractionMode('calib4'));
       document.getElementById('btn-mode-measure').addEventListener('click', () => setInteractionMode('measure'));
       document.getElementById('btn-mode-roi').addEventListener('click', () => setInteractionMode('roi'));
+      document.getElementById('btn-mode-exclude').addEventListener('click', () => setInteractionMode('exclude'));
+      document.getElementById('btn-quick-exclude-top').addEventListener('click', () => setInteractionMode('exclude'));
       document.getElementById('btn-exit-interaction').addEventListener('click', () => setInteractionMode('none'));
 
       document.getElementById('btn-sync-fov-p14').addEventListener('click', () => {
@@ -2440,8 +2676,95 @@
       });
       document.getElementById('btn-cancel-roi').addEventListener('click', () => setInteractionMode('none'));
 
-      // Click pe Feed-ul Camerei Selectate (stânga)
-      document.getElementById('cc-camera-canvas').addEventListener('click', (e) => {
+      document.getElementById('btn-save-exclude').addEventListener('click', () => {
+        commitExclusionPolygon(state.tempExcludePts);
+      });
+      document.getElementById('hud-save-exclude').addEventListener('click', () => {
+        commitExclusionPolygon(state.tempExcludePts);
+      });
+      document.getElementById('btn-undo-exclude').addEventListener('click', undoLastExclusionPoint);
+      document.getElementById('hud-undo-exclude').addEventListener('click', undoLastExclusionPoint);
+      document.getElementById('btn-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
+      document.getElementById('hud-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
+
+      const camCanvasEl = document.getElementById('cc-camera-canvas');
+
+      camCanvasEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || state.interactionMode !== 'exclude') return;
+        const pt = getCanvasClickCoords(camCanvasEl, e);
+        state.isDraggingExclude = true;
+        state.dragExcludeStart = pt;
+        state.dragExcludeCurrent = pt;
+      });
+
+      camCanvasEl.addEventListener('mousemove', (e) => {
+        const pt = getCanvasClickCoords(camCanvasEl, e);
+        state.hoverCamPt = pt;
+        if (state.isDraggingExclude) {
+          state.dragExcludeCurrent = pt;
+        }
+      });
+
+      camCanvasEl.addEventListener('mouseup', (e) => {
+        if (e.button !== 0 || state.interactionMode !== 'exclude' || !state.isDraggingExclude) return;
+        const endPt = getCanvasClickCoords(camCanvasEl, e);
+        const startPt = state.dragExcludeStart;
+        state.isDraggingExclude = false;
+        state.dragExcludeStart = null;
+        state.dragExcludeCurrent = null;
+
+        if (!startPt) return;
+        const dx = Math.abs(endPt[0] - startPt[0]);
+        const dy = Math.abs(endPt[1] - startPt[1]);
+
+        // Dacă utilizatorul a tras un dreptunghi (> 14px), îl salvăm instantaneu ca zonă de excepție!
+        if (dx > 14 && dy > 14) {
+          const x1 = Math.min(startPt[0], endPt[0]);
+          const y1 = Math.min(startPt[1], endPt[1]);
+          const x2 = Math.max(startPt[0], endPt[0]);
+          const y2 = Math.max(startPt[1], endPt[1]);
+          commitExclusionPolygon([
+            [x1, y1],
+            [x2, y1],
+            [x2, y2],
+            [x1, y2],
+          ]);
+          return;
+        }
+
+        // Altfel, tratăm ca punct de poligon click-by-click
+        if (state.tempExcludePts.length >= 3) {
+          const [fx, fy] = state.tempExcludePts[0];
+          if (Math.hypot(endPt[0] - fx, endPt[1] - fy) <= 15) {
+            commitExclusionPolygon(state.tempExcludePts);
+            return;
+          }
+        }
+        state.tempExcludePts.push(endPt);
+        document.getElementById('exclude-pts-count').textContent = String(state.tempExcludePts.length);
+      });
+
+      camCanvasEl.addEventListener('dblclick', (e) => {
+        if (state.interactionMode === 'exclude' && state.tempExcludePts.length >= 3) {
+          e.preventDefault();
+          commitExclusionPolygon(state.tempExcludePts);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (state.interactionMode !== 'exclude') return;
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        if (e.key === 'Enter' && state.tempExcludePts.length >= 3) {
+          commitExclusionPolygon(state.tempExcludePts);
+        } else if (e.key === 'Backspace' || e.key === 'z' || e.key === 'Z') {
+          undoLastExclusionPoint();
+        } else if (e.key === 'Escape') {
+          setInteractionMode('none');
+        }
+      });
+
+      // Click pe Feed-ul Camerei Selectate (stânga) pentru P1-P4 și ROI
+      camCanvasEl.addEventListener('click', (e) => {
         const pt = getCanvasClickCoords(e.currentTarget, e);
         if (state.interactionMode === 'calib4') {
           if (state.tempCamPts.length < 4) {
@@ -2486,6 +2809,7 @@
       });
 
       // Slidere Parametri CV & Heatmap
+      document.getElementById('select-model').addEventListener('change', markAllCamerasDirty);
       document.getElementById('slider-radius').addEventListener('input', (e) => {
         document.getElementById('val-radius').textContent = e.target.value;
       });
@@ -2494,12 +2818,15 @@
       });
       document.getElementById('slider-conf').addEventListener('input', (e) => {
         document.getElementById('val-conf').textContent = parseFloat(e.target.value).toFixed(2);
+        markAllCamerasDirty();
       });
       document.getElementById('slider-person-px').addEventListener('input', (e) => {
         document.getElementById('val-person-px').textContent = `${e.target.value}px`;
+        markAllCamerasDirty();
       });
       document.getElementById('slider-contrast').addEventListener('input', (e) => {
         document.getElementById('val-contrast').textContent = e.target.value;
+        markAllCamerasDirty();
       });
       document.getElementById('slider-density').addEventListener('input', (e) => {
         document.getElementById('val-density').textContent = parseFloat(e.target.value).toFixed(1);
@@ -2512,10 +2839,24 @@
       state.lastLoopTimeMs = now;
       const timestampSec = (now - state.startTimeMs) / 1000;
 
-      for (const cam of state.cameras) {
-        if (cam.enabled || cam.id === state.selectedCameraId) {
-          await processCameraFrame(cam, dt, timestampSec);
-        }
+      const activeCams = state.cameras.filter(
+        (c) => c.enabled || c.id === state.selectedCameraId
+      );
+
+      // Scheduler round-robin: procesează câte o cameră video/demo la fiecare ~110ms
+      // și instantaneu camerele cu modificări (detectionDirty), menținând randarea UI la 60 FPS!
+      const shouldRunScheduledCv = state.isPlaying && now - state.lastCvTickMs >= 110;
+      let scheduledCamId = null;
+      if (shouldRunScheduledCv && activeCams.length > 0) {
+        state.lastCvTickMs = now;
+        const targetCam = activeCams[state.cvRoundRobinIdx % activeCams.length];
+        scheduledCamId = targetCam.id;
+        state.cvRoundRobinIdx = (state.cvRoundRobinIdx + 1) % activeCams.length;
+      }
+
+      for (const cam of activeCams) {
+        const runHeavy = cam.detectionDirty || cam.id === scheduledCamId;
+        await processCameraFrame(cam, dt, timestampSec, runHeavy);
       }
 
       const telemetry = aggregateGlobalTelemetry(timestampSec);
@@ -2539,6 +2880,7 @@
 
       try {
         state.cocoModel = await cocoSsd.load({ base: 'mobilenet_v2' });
+        markAllCamerasDirty();
         document.getElementById('tf-status-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
         document.getElementById('tf-status-text').textContent = 'TF.js COCO-SSD + SAHI + P2P Activ';
       } catch (err) {
