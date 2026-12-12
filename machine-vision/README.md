@@ -1,7 +1,7 @@
 # Festival Crowd Intelligence — frontend + backend
 
 ```
-fci/
+machine-vision/
 ├── backend/                 Python · FastAPI
 │   ├── main.py              server de sine stătător (API + frontend static)
 │   ├── fci/
@@ -23,10 +23,10 @@ fci/
 cd backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
-Deschide http://localhost:8000. La prima detecție, Ultralytics descarcă modelul `yolo11n.pt` (~6 MB).
+Deschide http://localhost:8001. Portul `8001` este implicit recomandat în repository-ul unificat pentru a evita conflictul cu backend-ul BEACH pe portul `8000`. La prima detecție, Ultralytics descarcă modelul `yolo11n.pt` (~6 MB).
 
 Teste: `python tests/test_backend.py` (nu au nevoie de YOLO).
 
@@ -132,7 +132,7 @@ Toate rutele primesc prefixul (`/crowd/api/...`, `/crowd/ws/telemetry`). În fro
 <script>window.FCI_API_BASE = 'https://server-ul-tau/crowd';</script>
 ```
 
-**Ca serviciu separat:** pornește `uvicorn main:app`, iar aplicația ta consumă REST-ul și WebSocket-ul. CORS e deschis implicit. Restrânge-l cu `FCI_CORS_ORIGINS=https://app.ta`.
+**Ca serviciu separat:** pornește `uvicorn main:app --host 0.0.0.0 --port 8001`, iar aplicația ta consumă REST-ul și WebSocket-ul. CORS e deschis implicit. Restrânge-l cu `FCI_CORS_ORIGINS=https://app.ta`.
 
 Variabile de mediu:
 
@@ -141,6 +141,7 @@ Variabile de mediu:
 | `FCI_DATA_FILE` | `backend/data/state.json` | unde se salvează configurația |
 | `FCI_YOLO_WEIGHTS` | `yolo11n.pt` | alt model YOLO (de ex. `yolo11s.pt`, mai precis, mai lent) |
 | `FCI_CORS_ORIGINS` | `*` | originile permise, separate prin virgulă |
+| `FCI_PORT` | `8001` | portul pentru pornirea `python main.py`; comanda Uvicorn de mai sus setează explicit portul |
 
 ## Limite cunoscute
 

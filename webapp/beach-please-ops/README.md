@@ -213,6 +213,7 @@ Acest proiect a fost gândit ca un **modul decuplat (plug-and-play)** în cadrul
    ```
 2. **Integrare prin Event Bus / Webhook-uri REST (Recomandat dacă ceilalți colegi folosesc Node.js, Java, Go sau alt server):**
    Un alt proiect (ex. *Sistem Ticketing & Brățări NFC* sau *Aplicație Participanți*) poate trimite date de flux către acest modul printr-un simplu `POST`:
+   Cheia `bp-dev-module-key-2026` este exclusiv implicitul pentru dezvoltare locală. Înainte de publicare, setează `MODULE_INTEGRATION_KEY` la o valoare secretă și unică și folosește-o consistent în call-urile externe.
    ```bash
    curl -X POST http://localhost:8000/api/v1/integration/events \
      -H "Content-Type: application/json" \

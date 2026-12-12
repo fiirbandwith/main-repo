@@ -250,7 +250,7 @@ Include the following rules in `docs/AGENTS.md` so AI coding agents can integrat
 
 ## 9. Hackathon Execution Checklist
 
-- [ ] **Phase 1 — Environment & Smoke Test:** Create Python 3.11 venv, install `fastapi`, `uvicorn[standard]`, `faster-whisper`, `audio-separator[gpu]`, `shazamio`, `mutagen`, `soundfile`, `httpx`, `argostranslate`. Verify `llama-server.exe` responds on port `8080`.
-- [ ] **Phase 2 — Core AI Workers:** Implement `song_identifier.py`, `vocal_separator.py`, `transcriber.py`, and `translator.py` in `backend/app/services/` and verify end-to-end processing on a 15-second `.mp3` sample.
-- [ ] **Phase 3 — Real-Time Chunker & WebSocket Hub:** Implement `booth_simulator.py` (6s window / 1.5s overlap at 1.0x speed) and connect it to `routes_booth.py` and `ws_lyrics.py`.
-- [ ] **Phase 4 — Temp UI & Docs Export:** Build `temp-ui/index.html` + `temp-ui/app.js`, export `docs/openapi.json` from FastAPI, and commit `docs/AGENTS.md` for main webapp integration.
+- [x] **Phase 1 — Environment & Smoke Test:** Create Python 3.11 venv, install `fastapi`, `uvicorn[standard]`, `faster-whisper`, `audio-separator[gpu]`, `shazamio`, `mutagen`, `soundfile`, `httpx`, `argostranslate`. Verify `llama-server.exe` responds on port `8080`.
+- [x] **Phase 2 — Core AI Workers:** Implement `song_identifier.py`, `vocal_separator.py`, `transcriber.py`, and `translator.py` in `backend/app/services/` and verify end-to-end processing on a 15-second `.mp3` sample.
+- [x] **Phase 3 — Real-Time Chunker & WebSocket Hub:** Implement `booth_simulator.py` (10s window / 2s overlap at 1.0x speed) and connect it to `routes_booth.py` and `ws_lyrics.py`.
+- [x] **Phase 4 — Temp UI & Docs Export:** Build `temp-ui/index.html` + `temp-ui/app.js`, export `docs/openapi.json` from FastAPI, and commit `docs/AGENTS.md` for main webapp integration.

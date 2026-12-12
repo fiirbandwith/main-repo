@@ -165,7 +165,7 @@ Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt proce
 
 ### Versiunea 8.0 — Frontend și backend separate (Python / FastAPI)
 
-- **Structură.** `frontend/index.html` conține interfața: harta 2D/3D, heatmap-ul, calibrarea, upload-ul și simularea demo. `backend/` conține API-ul FastAPI, detecția YOLO, filtrele, proiecția, calibrarea, agregarea și salvarea configurației. Pornire: `uvicorn main:app`, din `backend/`. Instrucțiunile complete sunt în `README.md`.
+- **Structură.** `frontend/index.html` conține interfața: harta 2D/3D, heatmap-ul, calibrarea, upload-ul și simularea demo. `backend/` conține API-ul FastAPI, detecția YOLO, filtrele, proiecția, calibrarea, agregarea și salvarea configurației. Pornire: `uvicorn main:app --port 8001`, din `backend/`, pentru a evita conflictul cu backend-ul BEACH pe portul `8000`. Instrucțiunile complete sunt în `README.md`.
 - **Detecția pe server.** COCO-SSD și detectorul geometric P2P-Blob din browser au fost eliminate. Serverul folosește YOLO (Ultralytics, implicit `yolo11n.pt`) în patru moduri: **Automat** (cadru complet + decupaje 2×2), **Cadru complet**, **SAHI 3×3** și **SAHI 4×4**. Detecțiile din decupaje se adaugă doar dacă nu dublează o persoană găsită în cadrul complet. Pragul de încredere rămâne reglabil per cameră.
 - **Ritmul de 650 ms se păstrează.** Pentru fiecare cameră video activă, browserul trimite un cadru JPEG 960×640 la cel puțin 650 ms, cu cel mult o cerere în curs per cameră. O imagine statică se trimite o singură dată și din nou doar la schimbarea setărilor detectorului. Camerele demo trimit casetele simulate la `/detections`, fără imagini.
 - **Configurația stă pe server.** Browserul încarcă camerele și setările la pornire și trimite fiecare modificare (verificare la 400 ms). Serverul validează datele, le salvează în `data/state.json` și recalculează ultimele detecții după orice schimbare de contur sau de acoperire, fără cadru nou. Reperele de calibrare se trimit odată cu camera. Serverul rezolvă calibrarea și întoarce poziția, direcția, înclinarea, înălțimea, FOV-ul și acoperirea.
@@ -271,7 +271,7 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
 
 ## 4. Ghid Rapid de Utilizare pentru Operator
 
-0. **Pornește backend-ul** (`uvicorn main:app`, din `backend/`) și deschide adresa serverului în browser. Badge-ul din antet trebuie să arate „Backend conectat”.
+0. **Pornește backend-ul** (`uvicorn main:app --port 8001`, din `backend/`) și deschide `http://localhost:8001` în browser. Badge-ul din antet trebuie să arate „Backend conectat”.
 
 1. **Alege sau adaugă camera.** Apasă **Adaugă Cameră**, apoi dă click pe locul unde este montată, direct pe Harta Main Festival. Pentru o cameră existentă, selectează-i tabul și apasă **Plasează camera** deasupra hărții.
 2. **Trasează acoperirea.** După plasarea unei camere noi, marchează minimum trei puncte pe conturul zonei vizibile și apasă **Salvează acoperirea**. Pentru a edita acest contur ulterior, selectează camera și apasă **Desenează acoperirea**.

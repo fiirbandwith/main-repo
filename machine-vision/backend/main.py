@@ -1,4 +1,4 @@
-"""Server de sine stătător: API + frontend-ul static. Pornire: uvicorn main:app --port 8000"""
+"""Server de sine stătător: API + frontend-ul static. Pornire: uvicorn main:app --port 8001"""
 import os
 from pathlib import Path
 
@@ -16,3 +16,13 @@ app.include_router(create_router())
 frontend = Path(__file__).resolve().parent.parent / "frontend"
 if frontend.is_dir():
     app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "main:app",
+        host=os.getenv("FCI_HOST", "0.0.0.0"),
+        port=int(os.getenv("FCI_PORT", "8001")),
+        reload=False,
+    )

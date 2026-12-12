@@ -16,7 +16,7 @@ When mounting the Stage Live Lyrics component:
 
 ## 3. Deduplication & Reconnection
 - Deduplicate incoming `lyric_segment` events by `payload.segment_id`
-  (the 1.5s window overlap can produce near-duplicate transcripts).
+  (the 10s window / 2s overlap can produce near-duplicate transcripts).
 - Reconnect WebSockets using exponential backoff: `1s -> 2s -> 4s -> max 10s`.
 - Send `"ping"` text frames as a heartbeat; the server replies `"pong"`.
 

@@ -66,10 +66,10 @@ Nu muta Python/audio/LLM/Whisper/ONNX în webapp. Tratează indisponibilitatea s
 - `frontend/index.html`: UI autonom al FCI.
 - `README.md`: instalare, API, modelul de date și opțiunile de integrare.
 
-Contractul API FCI din cod/README include:
+Contractul API FCI din cod/README include. Pentru evitarea conflictului cu backend-ul BEACH de pe portul `8000`, pornește FCI pe `8001` implicit:
 
-- REST: `/api/health`, `/api/cameras`, `/api/cameras/{id}/frame`, `/api/cameras/{id}/detections`, `/api/telemetry`.
-- WebSocket: `/ws/telemetry` (poate primi `tracks=true`).
+- REST: `http://localhost:8001/api/health`, `http://localhost:8001/api/cameras`, `http://localhost:8001/api/cameras/{id}/frame`, `http://localhost:8001/api/cameras/{id}/detections`, `http://localhost:8001/api/telemetry`.
+- WebSocket: `ws://localhost:8001/ws/telemetry` (poate primi `tracks=true`).
 - În acest serviciu, payload-urile și coordonatele sunt specifice FCI. Nu le confunda cu tipurile API pentru CCTV din webapp-ul principal.
 
 Webapp-ul are deja implementări CCTV/AI proprii în `webapp/beach-please-ops/backend/app/` și contracte existente în `/api/v1/cctv` și `/ws/ops`. Agentul trebuie să păstreze aceste funcții și să explice explicit dacă noua UI folosește un serviciu FCI separat sau un adaptor aprobat. Nu suprascrie rutele/tipurile existente și nu adăuga dependențe YOLO/PyTorch/OpenCV în backend-ul principal doar pentru a simplifica integrarea.
@@ -77,7 +77,7 @@ Webapp-ul are deja implementări CCTV/AI proprii în `webapp/beach-please-ops/ba
 ## Recomandări pentru interfața unificată
 
 1. Adaugă funcționalitățile ca module UI dedicate sub `desktop-web/src/` și păstrează API adapter/hook și tipurile fiecărei funcționalități lângă modulul său.
-2. Folosește origini configurabile pentru servicii. Live Lyrics folosește variabilele documentate mai sus. Pentru FCI, propune și documentează separat `NEXT_PUBLIC_FCI_API_URL` și `NEXT_PUBLIC_FCI_WS_URL`; nu reutiliza URL-ul backend-ului principal fără un adaptor demonstrat.
+2. Folosește origini configurabile pentru servicii. Live Lyrics folosește variabilele documentate mai sus. Pentru FCI, folosește separat `NEXT_PUBLIC_FCI_API_URL` (implicit `http://localhost:8001`) și `NEXT_PUBLIC_FCI_WS_URL` (implicit `ws://localhost:8001/ws/telemetry`); nu reutiliza URL-ul backend-ului principal fără un adaptor demonstrat.
 3. Nu modifica fișiere `.env` locale, nu include chei sau date de autentificare în cod și nu introduce fallback-uri care prezintă date fictive ca rezultate live.
 4. UI-ul trebuie să distingă cel puțin stările de conectare, încărcare, eroare/serviciu offline și date reale disponibile. Nu bloca panoul existent dacă unul dintre serviciile opționale lipsește.
 5. Orice modificare la navigația comună, `ops/page.tsx`, tipuri globale, CSS global sau config partajat are un singur proprietar, stabilit în runbook-ul de lucru paralel.
