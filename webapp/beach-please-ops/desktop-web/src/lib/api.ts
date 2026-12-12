@@ -1,8 +1,63 @@
 import { FESTIVAL_DATA } from "@/lib/data/festival";
+import type {
+  AiCrowdAlert,
+  CameraDetectionResult,
+  CameraInfo,
+  FestivalCmsData,
+  HeatmapZone,
+} from "@/types/festival";
 import type { FestivalData } from "@/lib/types";
 
 const API_URL =
   process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Backend request failed: ${res.status} ${res.statusText}`);
+  }
+
+  return (await res.json()) as T;
+}
+
+export const opsApi = {
+  getCms: () => request<FestivalCmsData>("/api/v1/cms"),
+  saveCms: (cms: FestivalCmsData) =>
+    request<FestivalCmsData>("/api/v1/cms", {
+      method: "PUT",
+      body: JSON.stringify(cms),
+    }),
+  resetCms: () =>
+    request<FestivalCmsData>("/api/v1/cms/reset", { method: "POST" }),
+  getHeatmap: () => request<HeatmapZone[]>("/api/v1/heatmap"),
+  updateHeatmap: (updates: Record<string, number>, source: string) =>
+    request<HeatmapZone[]>("/api/v1/heatmap", {
+      method: "PATCH",
+      body: JSON.stringify({ updates, source }),
+    }),
+  applyPreset: (preset: "concert" | "apus" | "pauza") =>
+    request<HeatmapZone[]>("/api/v1/heatmap/preset", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    }),
+  getCameras: () => request<CameraInfo[]>("/api/v1/cctv/cameras"),
+  getCameraDetection: (cameraId: string) =>
+    request<CameraDetectionResult>(
+      `/api/v1/cctv/cameras/${encodeURIComponent(cameraId)}/detection`,
+    ),
+  getCameraFrameUrl: (cameraId: string, frameTick: number) =>
+    `${API_URL}/api/v1/cctv/cameras/${encodeURIComponent(cameraId)}/frame.jpg?t=${frameTick}`,
+  getAiAlert: () => request<AiCrowdAlert>("/api/v1/ai/alert"),
+  triggerAiAnalyze: () =>
+    request<AiCrowdAlert>("/api/v1/ai/analyze", { method: "POST" }),
+};
 
 /**
  * Încarcă datele festivalului de pe backend-ul FastAPI local.
