@@ -113,6 +113,20 @@ SAHI Incremental (1 tile per tick): Distribuie inferența neuronală pe cadrele 
 
 Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt procesate o singură dată (până la modificarea parametrilor CV), iar heatmap-ul și KPI-urile se redesenează doar când datele se schimbă efectiv.
 
+### Versiunea 7.1 — Heatmap bazat pe detecțiile curente și alerte de postură
+
+**Heatmap global actualizat după pozițiile detectate**  
+Harta termică folosește pozițiile detectate și proiectate pe hartă de camerele active, după filtrarea zonelor de excepție și a limitelor de vizibilitate. Când detecțiile se mută, zonele calde se mută odată cu ele. Când o zonă se golește, intensitatea scade în funcție de detecțiile rămase în vecinătate. Dacă nu mai există nicio detecție validă, stratul termic se golește complet. Randarea este reutilizată cât timp pozițiile, raza și intensitatea rămân identice.
+
+**Staționarea și alertele de postură**  
+Depășirea pragului de 45 de secunde de staționare nu mai declanșează automat o alertă de anomalie. Timpul estimat de staționare rămâne disponibil în telemetrie prin `dwell_sec`. Pentru imaginile și videoclipurile încărcate, alerta indică o posibilă postură orizontală, estimată din proporțiile casetei de detecție. Incidentul declanșat manual în demo este semnalat în continuare pe hartă. Alertele de densitate și de coadă se calculează în continuare din detecțiile curente.
+
+**Actualizarea detecțiilor SAHI 4×4**  
+La fiecare actualizare a unei subimagini din grilă, rezultatele sale le înlocuiesc pe cele anterioare. Dacă subimaginea nu mai conține persoane detectate, punctele vechi din acea porțiune sunt eliminate din rezultatele ei. Procesările succesive ale cadrelor se execută pe rând, pentru a evita suprapunerea inferențelor.
+
+**Comportamentul simulării pe termen lung**  
+În demo, participanții își schimbă direcția la marginea arenei, iar participanții din coada de la Bar Est revin la capătul cozii după ce o parcurg. Modificările mențin mișcarea în zonele monitorizate și permit verificarea heatmap-ului pe durata unei simulări mai lungi.
+
 3. Arhitectura & Pipeline-ul Matematic Curent
 
 La fiecare cadru procesat, fiecare cameră activă execută următorul flux:
