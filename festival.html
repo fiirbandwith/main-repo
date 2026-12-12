@@ -129,9 +129,9 @@
           </label>
           <div class="h-4 w-px bg-slate-800"></div>
           <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-slate-400">Rază Heat:</span>
-            <input id="slider-radius" type="range" min="14" max="65" step="2" value="34" class="w-20 accent-amber-500" />
-            <span id="val-radius" class="font-mono text-[11px] text-amber-300">34</span>
+            <label for="slider-radius" class="text-[11px] text-slate-400">Rază numărare</label>
+            <input id="slider-radius" type="range" min="28" max="130" step="2" value="68" class="w-20 accent-amber-500" />
+            <span id="val-radius" class="font-mono text-[11px] text-amber-300">68 px</span>
           </div>
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] text-slate-400">Intensitate:</span>
@@ -456,11 +456,8 @@
 
           <!-- Parametri CV -->
           <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Motor Detecție Dense Crowd</h3>
-              <span id="cc-detector-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">SAHI + P2P</span>
-            </div>
-            <select id="select-model" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Detectorul camerei selectate</h3>
+            <select id="select-model" aria-label="Model de detecție" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
               <option value="hybrid_sahi" selected>Hibrid SAHI Neural + Dense Crowd (Recomandat Aerian)</option>
               <option value="sahi_4x4">SAHI Neural Tiled 4x4 (COCO-SSD Max 1600)</option>
               <option value="dense_p2p">Dense Crowd Point Cloud (Aerian / Dronă)</option>
@@ -469,7 +466,7 @@
 
             <div>
               <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Prag Încredere / Sensibilitate</span>
+                <label for="slider-conf" class="text-slate-400">Prag Încredere / Sensibilitate</label>
                 <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.24</span>
               </div>
               <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.24" class="w-full accent-indigo-500" />
@@ -477,7 +474,7 @@
 
             <div>
               <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Dimensiune Medie Persoană (px)</span>
+                <label for="slider-person-px" class="text-slate-400">Dimensiune Medie Persoană (px)</label>
                 <span id="val-person-px" class="font-mono text-cyan-300 font-semibold">8px</span>
               </div>
               <input id="slider-person-px" type="range" min="4" max="32" step="1" value="8" class="w-full accent-cyan-500" />
@@ -485,7 +482,7 @@
 
             <div>
               <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Densitate Minimă Contrast</span>
+                <label for="slider-contrast" class="text-slate-400">Contrast minim</label>
                 <span id="val-contrast" class="font-mono text-amber-300 font-semibold">20</span>
               </div>
               <input id="slider-contrast" type="range" min="4" max="70" step="1" value="20" class="w-full accent-amber-500" />
@@ -493,7 +490,7 @@
 
             <div>
               <div class="flex justify-between text-[11px]">
-                <span class="text-slate-400">Prag Alertă Densitate (pers/m²)</span>
+                <label for="slider-density" class="text-slate-400">Prag global alertă densitate (pers/m²)</label>
                 <span id="val-density" class="font-mono text-rose-300 font-semibold">3.5</span>
               </div>
               <input id="slider-density" type="range" min="1.5" max="6.0" step="0.5" value="3.5" class="w-full accent-rose-500" />
@@ -681,6 +678,12 @@
     const CANVAS_W = 960;
     const CANVAS_H = 640;
     const FRAME_CORNERS = [[0, 0], [CANVAS_W, 0], [CANVAS_W, CANVAS_H], [0, CANVAS_H]];
+    const DEFAULT_DETECTOR_SETTINGS = {
+      modelType: 'hybrid_sahi',
+      confThresh: 0.24,
+      personSizePx: 8,
+      minContrast: 20,
+    };
 
     function createCameraAgents(presetType) {
       const agents = [];
@@ -769,6 +772,7 @@
         location: cfg.location,
         accentColor: cfg.accentColor,
         enabled: true,
+        detectorSettings: { ...DEFAULT_DETECTOR_SETTINGS },
         sourceMode: 'demo',
         sourceLabel: 'Simulare Demo',
         demoPreset: cfg.demoPreset,
@@ -1317,6 +1321,7 @@
 
     function resetCameraDetections(cam) {
       cam.sourceRevision++;
+      cam.detectionSignature = '';
       cam.lastVideoTime = null;
       cam.dwellMap.clear();
       cam.cachedStaticRawTracks = null;
@@ -1332,16 +1337,10 @@
 
     async function processCameraFrame(cam, dt, runNeuralThisTick = true) {
       const ctx = cam.offscreenCanvas.getContext('2d');
-      const modelType = document.getElementById('select-model').value;
-      const confThresh = parseFloat(document.getElementById('slider-conf').value);
-      const personSizePx = parseInt(document.getElementById('slider-person-px').value, 10);
-      const minContrast = parseInt(document.getElementById('slider-contrast').value, 10);
+      const { modelType, confThresh, personSizePx, minContrast } = cam.detectorSettings;
 
       const signature = `${modelType}_${confThresh}_${personSizePx}_${minContrast}_${state.tfReady}`;
-      if (cam.detectionSignature !== signature) {
-        resetCameraDetections(cam);
-        cam.detectionSignature = signature;
-      }
+      if (cam.detectionSignature && cam.detectionSignature !== signature) resetCameraDetections(cam);
 
       if (cam.sourceMode === 'video') {
         if (cam.videoEl.readyState < 2 || cam.videoEl.seeking) return;
@@ -1350,6 +1349,7 @@
         cam.lastVideoTime = videoTime;
       }
 
+      cam.detectionSignature = signature;
       const sourceRevision = cam.sourceRevision;
       if (cam.sourceMode === 'image' && cam.uploadedImage) {
         if (cam.cachedStaticRawTracks) {
@@ -1811,32 +1811,69 @@
       return lut;
     })();
 
+    function countPeopleAroundCells(points, scale, width, height, radius) {
+      // Sumele cumulative pe rând permit numărarea fiecărui segment al cercului.
+      const stride = width + 1;
+      const rowSums = new Uint32Array(stride * height);
+      for (const { x, y } of points) {
+        const gx = Math.floor(x * scale);
+        const gy = Math.floor(y * scale);
+        if (gx >= 0 && gx < width && gy >= 0 && gy < height) {
+          rowSums[gy * stride + gx + 1]++;
+        }
+      }
+
+      for (let y = 0; y < height; y++) {
+        const row = y * stride;
+        for (let x = 1; x <= width; x++) rowSums[row + x] += rowSums[row + x - 1];
+      }
+
+      const halfWidths = Array.from({ length: 2 * radius + 1 }, (_, index) => {
+        const dy = index - radius;
+        return Math.floor(Math.sqrt(radius * radius - dy * dy));
+      });
+      const counts = new Float32Array(width * height);
+      for (let y = 0; y < height; y++) {
+        const firstRow = Math.max(0, y - radius);
+        const lastRow = Math.min(height - 1, y + radius);
+        for (let x = 0; x < width; x++) {
+          let total = 0;
+          for (let row = firstRow; row <= lastRow; row++) {
+            const halfWidth = halfWidths[row - y + radius];
+            const left = Math.max(0, x - halfWidth);
+            const right = Math.min(width, x + halfWidth + 1);
+            const offset = row * stride;
+            total += rowSums[offset + right] - rowSums[offset + left];
+          }
+          counts[y * width + x] = total;
+        }
+      }
+      return counts;
+    }
+
     function drawThermalHeatmap(ctx, points, radius, intensityMult = 1.0) {
       if (!points || points.length === 0) return;
 
       const scale = 0.25;
       const hw = Math.floor(CANVAS_W * scale);
       const hh = Math.floor(CANVAS_H * scale);
-      const grid = new Float32Array(hw * hh);
+      const countRadius = Math.round(radius * scale);
+      const counts = countPeopleAroundCells(points, scale, hw, hh, countRadius);
 
-      const blurRadius = Math.max(4, Math.round(radius * scale * 0.95));
+      // Netezește conturul zonelor după numărare, cu un nucleu normalizat.
+      const blurRadius = Math.max(2, Math.round(countRadius * 0.16));
       const sigma = blurRadius * 0.52;
       const twoSigmaSq = 2 * sigma * sigma;
 
       const kSize = blurRadius * 2 + 1;
       const kernel = new Float32Array(kSize);
+      let kernelSum = 0;
       for (let i = 0; i < kSize; i++) {
         const d = i - blurRadius;
         kernel[i] = Math.exp(-(d * d) / twoSigmaSq);
+        kernelSum += kernel[i];
       }
-
-      for (let i = 0; i < points.length; i++) {
-        const gx = Math.round(points[i].x * scale);
-        const gy = Math.round(points[i].y * scale);
-        if (gx >= 0 && gx < hw && gy >= 0 && gy < hh) {
-          grid[gy * hw + gx] += 1.0;
-        }
-      }
+      for (let i = 0; i < kSize; i++) kernel[i] /= kernelSum;
 
       const temp = new Float32Array(hw * hh);
       for (let y = 0; y < hh; y++) {
@@ -1846,7 +1883,7 @@
           const xMin = Math.max(0, x - blurRadius);
           const xMax = Math.min(hw - 1, x + blurRadius);
           for (let kx = xMin; kx <= xMax; kx++) {
-            sum += grid[rowOff + kx] * kernel[kx - x + blurRadius];
+            sum += counts[rowOff + kx] * kernel[kx - x + blurRadius];
           }
           temp[rowOff + x] = sum;
         }
@@ -1869,7 +1906,9 @@
 
       if (maxVal <= 1e-6) return;
 
-      const normScale = (1.0 / maxVal) * intensityMult;
+      // O mână de detecții rămâne sub capătul roșu al paletei, chiar dacă scena e goală în rest.
+      const minPeopleForFullScale = 12;
+      const normScale = 1 / Math.max(maxVal, minPeopleForFullScale);
 
       const smallCanvas = document.createElement('canvas');
       smallCanvas.width = hw;
@@ -1887,7 +1926,7 @@
         out[pIdx]     = THERMAL_LUT[lutIdx];
         out[pIdx + 1] = THERMAL_LUT[lutIdx + 1];
         out[pIdx + 2] = THERMAL_LUT[lutIdx + 2];
-        out[pIdx + 3] = THERMAL_LUT[lutIdx + 3];
+        out[pIdx + 3] = Math.min(255, THERMAL_LUT[lutIdx + 3] * intensityMult);
       }
 
       smallCtx.putImageData(imgData, 0, 0);
@@ -2144,7 +2183,7 @@
       }
 
       // Opțional: Grid SAHI
-      const modelType = document.getElementById('select-model').value;
+      const { modelType } = cam.detectorSettings;
       if (document.getElementById('chk-show-sahi-grid').checked && (modelType === 'hybrid_sahi' || modelType === 'sahi_4x4')) {
         const gN = modelType === 'sahi_4x4' ? 4 : 3;
         vCtx.strokeStyle = 'rgba(99, 102, 241, 0.35)';
@@ -2510,8 +2549,28 @@
       document.getElementById('val-cam-fov').textContent = `${cam.fovAngleDeg}°`;
       document.getElementById('chk-clip-fov').checked = cam.clipToFov;
       document.getElementById('chk-clip-video').checked = cam.clipToVideo;
+      syncDetectorControls(cam);
       renderRoiZonesList();
       renderExclusionZonesList();
+    }
+
+    function syncDetectorControls(cam) {
+      const { modelType, confThresh, personSizePx, minContrast } = cam.detectorSettings;
+      document.getElementById('select-model').value = modelType;
+      document.getElementById('slider-conf').value = confThresh;
+      document.getElementById('val-conf').textContent = confThresh.toFixed(2);
+      document.getElementById('slider-person-px').value = personSizePx;
+      document.getElementById('val-person-px').textContent = `${personSizePx}px`;
+      document.getElementById('slider-contrast').value = minContrast;
+      document.getElementById('val-contrast').textContent = String(minContrast);
+    }
+
+    function updateSelectedDetectorSetting(setting, value) {
+      const cam = getSelectedCamera();
+      if (cam.detectorSettings[setting] === value) return;
+      cam.detectorSettings[setting] = value;
+      resetCameraDetections(cam);
+      syncDetectorControls(cam);
     }
 
     function commitExclusionPolygon(polygonPts) {
@@ -2800,7 +2859,7 @@
       });
 
       document.getElementById('slider-radius').addEventListener('input', (e) => {
-        document.getElementById('val-radius').textContent = e.target.value;
+        document.getElementById('val-radius').textContent = `${e.target.value} px`;
       });
 
       document.getElementById('slider-heat-intensity').addEventListener('input', (e) => {
@@ -3081,15 +3140,17 @@
         }
       });
 
-      // Slidere CV
+      document.getElementById('select-model').addEventListener('change', (e) => {
+        updateSelectedDetectorSetting('modelType', e.target.value);
+      });
       document.getElementById('slider-conf').addEventListener('input', (e) => {
-        document.getElementById('val-conf').textContent = parseFloat(e.target.value).toFixed(2);
+        updateSelectedDetectorSetting('confThresh', Number(e.target.value));
       });
       document.getElementById('slider-person-px').addEventListener('input', (e) => {
-        document.getElementById('val-person-px').textContent = `${e.target.value}px`;
+        updateSelectedDetectorSetting('personSizePx', Number(e.target.value));
       });
       document.getElementById('slider-contrast').addEventListener('input', (e) => {
-        document.getElementById('val-contrast').textContent = e.target.value;
+        updateSelectedDetectorSetting('minContrast', Number(e.target.value));
       });
       document.getElementById('slider-density').addEventListener('input', (e) => {
         document.getElementById('val-density').textContent = parseFloat(e.target.value).toFixed(1);
@@ -3133,8 +3194,10 @@
       const t0 = performance.now();
 
       const activeCams = state.cameras.filter((c) => c.enabled);
+      const neuralCams = activeCams.filter((cam) =>
+        cam.sourceMode !== 'image' && cam.detectorSettings.modelType !== 'dense_p2p');
       const neuralTargetCam =
-        activeCams.length > 0 ? activeCams[state.camRoundRobinIdx % activeCams.length] : null;
+        neuralCams.length > 0 ? neuralCams[state.camRoundRobinIdx % neuralCams.length] : null;
       state.camRoundRobinIdx++;
 
       state.isProcessingFrame = true;
