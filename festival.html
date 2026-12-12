@@ -130,8 +130,13 @@
           <div class="h-4 w-px bg-slate-800"></div>
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] text-slate-400">Rază Heat:</span>
-            <input id="slider-radius" type="range" min="14" max="65" step="2" value="32" class="w-20 accent-amber-500" />
-            <span id="val-radius" class="font-mono text-[11px] text-amber-300">32</span>
+            <input id="slider-radius" type="range" min="14" max="65" step="2" value="34" class="w-20 accent-amber-500" />
+            <span id="val-radius" class="font-mono text-[11px] text-amber-300">34</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-slate-400">Intensitate:</span>
+            <input id="slider-heat-intensity" type="range" min="0.3" max="2.2" step="0.1" value="1.0" class="w-16 accent-cyan-400" />
+            <span id="val-heat-intensity" class="font-mono text-[11px] text-cyan-300">1.0x</span>
           </div>
         </div>
       </div>
@@ -1446,68 +1451,136 @@
      * 6. RANDARE HARTA MAIN GLOBALĂ & COMMAND CENTER INDIVIDUAL CAMERĂ
      * ============================================================================
      */
-    function drawThermalHeatmap(ctx, points, baseRadius) {
+    const THERMAL_LUT = (() => {
+      // Paletă termică clasică continuă (Deep Blue -> Cyan -> Green -> Yellow -> Orange -> Red)
+      const stops = [
+        { pos: 0.0,  r: 0,   g: 15,  b: 190, a: 0 },
+        { pos: 0.14, r: 0,   g: 45,  b: 255, a: 145 },
+        { pos: 0.32, r: 0,   g: 205, b: 255, a: 170 },
+        { pos: 0.50, r: 10,  g: 235, b: 60,  a: 185 },
+        { pos: 0.68, r: 225, g: 250, b: 0,   a: 200 },
+        { pos: 0.84, r: 255, g: 125, b: 0,   a: 215 },
+        { pos: 1.0,  r: 255, g: 12,  b: 12,  a: 230 },
+      ];
+      const lut = new Uint8ClampedArray(256 * 4);
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255;
+        let s0 = stops[0];
+        let s1 = stops[stops.length - 1];
+        for (let s = 0; s < stops.length - 1; s++) {
+          if (t >= stops[s].pos && t <= stops[s + 1].pos) {
+            s0 = stops[s];
+            s1 = stops[s + 1];
+            break;
+          }
+        }
+        const span = Math.max(1e-6, s1.pos - s0.pos);
+        const f = (t - s0.pos) / span;
+        lut[i * 4]     = Math.round(s0.r + (s1.r - s0.r) * f);
+        lut[i * 4 + 1] = Math.round(s0.g + (s1.g - s0.g) * f);
+        lut[i * 4 + 2] = Math.round(s0.b + (s1.b - s0.b) * f);
+        lut[i * 4 + 3] = Math.round(s0.a + (s1.a - s0.a) * f);
+      }
+      return lut;
+    })();
+
+    const HEAT_GRID_SCALE = 4;
+    const HEAT_GW = CANVAS_W / HEAT_GRID_SCALE;
+    const HEAT_GH = CANVAS_H / HEAT_GRID_SCALE;
+    const heatOffscreen = document.createElement('canvas');
+    heatOffscreen.width = HEAT_GW;
+    heatOffscreen.height = HEAT_GH;
+
+    function drawThermalHeatmap(ctx, points, baseRadius, intensityMultiplier = 1.0) {
       if (!points || points.length === 0) return;
 
-      const heatCanvas = document.createElement('canvas');
-      heatCanvas.width = CANVAS_W;
-      heatCanvas.height = CANVAS_H;
-      const hCtx = heatCanvas.getContext('2d');
+      const densityGrid = new Float32Array(HEAT_GW * HEAT_GH);
+      const tempGrid = new Float32Array(HEAT_GW * HEAT_GH);
+      const blurGrid = new Float32Array(HEAT_GW * HEAT_GH);
 
-      // Normalizare dinamică pentru mulțimi mari (500–3000+ puncte)
-      const densityScale = points.length > 200 ? Math.max(0.14, 42 / points.length) : 0.42;
-      const effRadius = points.length > 350 ? Math.max(14, baseRadius * 0.72) : baseRadius;
-
-      hCtx.globalCompositeOperation = 'lighter';
+      // 1. Acumulare biliniară în Float32 (fără plafonare 8-bit 0..255)
       for (const pt of points) {
-        const g = hCtx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, effRadius);
-        g.addColorStop(0, `rgba(255, 255, 255, ${densityScale})`);
-        g.addColorStop(0.5, `rgba(255, 255, 255, ${densityScale * 0.45})`);
-        g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        hCtx.fillStyle = g;
-        hCtx.beginPath();
-        hCtx.arc(pt.x, pt.y, effRadius, 0, Math.PI * 2);
-        hCtx.fill();
+        const gx = pt.x / HEAT_GRID_SCALE;
+        const gy = pt.y / HEAT_GRID_SCALE;
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        if (x0 < 0 || y0 < 0 || x0 >= HEAT_GW - 1 || y0 >= HEAT_GH - 1) continue;
+
+        const fx = gx - x0;
+        const fy = gy - y0;
+        const idx = y0 * HEAT_GW + x0;
+        densityGrid[idx]               += (1 - fx) * (1 - fy);
+        densityGrid[idx + 1]           += fx * (1 - fy);
+        densityGrid[idx + HEAT_GW]     += (1 - fx) * fy;
+        densityGrid[idx + HEAT_GW + 1] += fx * fy;
       }
 
-      const img = hCtx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+      // 2. Kernel Gaussian 1D separabil pentru difuzie organică catifelată
+      const sigma = Math.max(1.8, (baseRadius / HEAT_GRID_SCALE) * 0.78);
+      const kRad = Math.min(28, Math.ceil(sigma * 2.6));
+      const kernel = new Float32Array(kRad * 2 + 1);
+      let kSum = 0;
+      for (let k = -kRad; k <= kRad; k++) {
+        const w = Math.exp(-(k * k) / (2 * sigma * sigma));
+        kernel[k + kRad] = w;
+        kSum += w;
+      }
+      for (let i = 0; i < kernel.length; i++) kernel[i] /= kSum;
+
+      // Pas orizontal (densityGrid -> tempGrid)
+      for (let y = 0; y < HEAT_GH; y++) {
+        const rowOff = y * HEAT_GW;
+        for (let x = 0; x < HEAT_GW; x++) {
+          let acc = 0;
+          for (let k = -kRad; k <= kRad; k++) {
+            const sx = Math.min(HEAT_GW - 1, Math.max(0, x + k));
+            acc += densityGrid[rowOff + sx] * kernel[k + kRad];
+          }
+          tempGrid[rowOff + x] = acc;
+        }
+      }
+
+      // Pas vertical (tempGrid -> blurGrid) + determinare vârf real de densitate
+      let maxVal = 0;
+      for (let y = 0; y < HEAT_GH; y++) {
+        const rowOff = y * HEAT_GW;
+        for (let x = 0; x < HEAT_GW; x++) {
+          let acc = 0;
+          for (let k = -kRad; k <= kRad; k++) {
+            const sy = Math.min(HEAT_GH - 1, Math.max(0, y + k));
+            acc += tempGrid[sy * HEAT_GW + x] * kernel[k + kRad];
+          }
+          blurGrid[rowOff + x] = acc;
+          if (acc > maxVal) maxVal = acc;
+        }
+      }
+
+      if (maxVal <= 1e-6) return;
+
+      // 3. Mapare continuă prin THERMAL_LUT
+      const hCtx = heatOffscreen.getContext('2d');
+      const img = hCtx.createImageData(HEAT_GW, HEAT_GH);
       const px = img.data;
-      for (let i = 0; i < px.length; i += 4) {
-        const intensity = px[i] / 255;
-        if (intensity < 0.06) {
-          px[i + 3] = 0;
-          continue;
-        }
-        let r = 0, g = 0, b = 0;
-        if (intensity < 0.25) {
-          const t = intensity / 0.25;
-          r = 0;
-          g = Math.round(180 * t);
-          b = Math.round(255 * (0.5 + 0.5 * t));
-        } else if (intensity < 0.5) {
-          const t = (intensity - 0.25) / 0.25;
-          r = 0;
-          g = Math.round(180 + 75 * t);
-          b = Math.round(255 * (1 - t));
-        } else if (intensity < 0.75) {
-          const t = (intensity - 0.5) / 0.25;
-          r = Math.round(255 * t);
-          g = 255;
-          b = 0;
-        } else {
-          const t = (intensity - 0.75) / 0.25;
-          r = 255;
-          g = Math.round(255 * (1 - t * 0.85));
-          b = 0;
-        }
-        px[i] = r;
-        px[i + 1] = g;
-        px[i + 2] = b;
-        px[i + 3] = Math.min(205, Math.round(intensity * 240));
+      const denom = maxVal / Math.max(0.25, intensityMultiplier);
+
+      for (let i = 0; i < blurGrid.length; i++) {
+        const norm = Math.min(1, blurGrid[i] / denom);
+        const lutIdx = Math.min(255, Math.floor(norm * 255)) * 4;
+        const pIdx = i * 4;
+        px[pIdx]     = THERMAL_LUT[lutIdx];
+        px[pIdx + 1] = THERMAL_LUT[lutIdx + 1];
+        px[pIdx + 2] = THERMAL_LUT[lutIdx + 2];
+        px[pIdx + 3] = THERMAL_LUT[lutIdx + 3];
       }
 
       hCtx.putImageData(img, 0, 0);
-      ctx.drawImage(heatCanvas, 0, 0);
+
+      // 4. Upscaling bicubic lin peste harta 2D
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(heatOffscreen, 0, 0, CANVAS_W, CANVAS_H);
+      ctx.restore();
     }
 
     function drawCameraMarkerOnMap(ctx, cam, highlight = false) {
@@ -1560,6 +1633,7 @@
       const showCams = document.getElementById('main-layer-cams').checked;
       const showPoints = document.getElementById('main-layer-points').checked;
       const heatRadius = parseInt(document.getElementById('slider-radius').value, 10);
+      const heatIntensity = parseFloat(document.getElementById('slider-heat-intensity').value);
 
       // 1. Limite FOV pentru toate camerele active
       if (showFov) {
@@ -1581,7 +1655,7 @@
 
       // 2. Heatmap Global (#3)
       if (showHeatmap) {
-        drawThermalHeatmap(ctx, telemetry.points_2d, heatRadius);
+        drawThermalHeatmap(ctx, telemetry.points_2d, heatRadius, heatIntensity);
       }
 
       // 3. Puncte individuale 2D
@@ -2292,6 +2366,9 @@
       // Slidere Parametri CV & Heatmap
       document.getElementById('slider-radius').addEventListener('input', (e) => {
         document.getElementById('val-radius').textContent = e.target.value;
+      });
+      document.getElementById('slider-heat-intensity').addEventListener('input', (e) => {
+        document.getElementById('val-heat-intensity').textContent = `${parseFloat(e.target.value).toFixed(1)}x`;
       });
       document.getElementById('slider-conf').addEventListener('input', (e) => {
         document.getElementById('val-conf').textContent = parseFloat(e.target.value).toFixed(2);
