@@ -145,6 +145,17 @@
       <div class="p-4 grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <!-- Canvas Harta Main Globală -->
         <div class="xl:col-span-7 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 relative">
+          <div class="px-3 py-2 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+            <span id="main-camera-setup-label" class="grow font-semibold text-slate-200"></span>
+            <button id="main-place-camera" type="button" class="px-2 py-1 rounded bg-amber-500/20 text-amber-200">Plasează camera</button>
+            <button id="main-draw-coverage" type="button" class="px-2 py-1 rounded bg-indigo-500/20 text-indigo-200">Desenează acoperirea</button>
+          </div>
+          <div id="main-camera-edit" class="hidden px-3 py-2 bg-indigo-950 border-b border-indigo-500/40 flex flex-wrap items-center gap-2 text-xs">
+            <span id="main-camera-edit-status" role="status" class="grow text-indigo-100"></span>
+            <button id="main-undo-coverage" type="button" class="px-2 py-1 rounded bg-slate-800 text-white">Ultimul punct înapoi</button>
+            <button id="main-save-coverage" type="button" class="px-2 py-1 rounded bg-emerald-700 text-white">Salvează acoperirea</button>
+            <button id="main-cancel-camera-edit" type="button" class="px-2 py-1 rounded bg-slate-800 text-white">Anulează</button>
+          </div>
           <canvas id="main-map-canvas" width="960" height="640"></canvas>
           <div class="px-3 py-2 bg-slate-900/90 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>Această hartă afișează mereu fluxul complet al festivalului, indiferent ce Command Center editezi jos.</span>
@@ -751,7 +762,7 @@
     }
 
     function buildCameraObject(cfg) {
-      const demoProjection = computeHomography(cfg.demoCalibPts, cfg.dstCalibPts);
+      const demoProjection = cfg.dstCalibPts ? computeHomography(cfg.demoCalibPts, cfg.dstCalibPts) : null;
       const cam = {
         id: cfg.id,
         name: cfg.name,
@@ -766,12 +777,13 @@
         videoEl: document.createElement('video'),
         offscreenCanvas: document.createElement('canvas'),
 
-        mapPosition: [...cfg.mapPosition],
+        mapPosition: cfg.mapPosition ? [...cfg.mapPosition] : null,
         directionDeg: cfg.directionDeg,
         fovAngleDeg: cfg.fovAngleDeg,
 
         demoProjection,
-        mediaProjection: computeHomography(FRAME_CORNERS, cfg.dstCalibPts),
+        demoCalibPts: cfg.demoCalibPts,
+        mediaProjection: cfg.dstCalibPts ? computeHomography(FRAME_CORNERS, cfg.dstCalibPts) : null,
         H: demoProjection,
 
         clipToFov: true,
@@ -912,6 +924,7 @@
 
       cameras: initialCameras,
       selectedCameraId: 'CAM-01',
+      nextCameraNumber: initialCameras.length + 1,
 
       interactionMode: 'none', // 'none' | 'place_cam' | 'draw_fov' | 'measure' | 'video_section' | 'roi' | 'exclude'
       tempFovPts: [],
@@ -1476,6 +1489,10 @@
         tr.is_excluded_zone = false;
 
         // 2. Proiecție omografică și filtrare FOV pe harta 2D
+        if (!cam.H || !cam.mapPosition) {
+          tr.is_valid_fov = false;
+          continue;
+        }
         const [mx, my] = applyHomography(cam.H, fx, fy);
         tr.map_pt = [mx, my];
 
@@ -1543,7 +1560,7 @@
       const activeCamSummaries = [];
 
       for (const cam of state.cameras) {
-        if (!cam.enabled) continue;
+        if (!cam.enabled || !cam.mapPosition || !cam.H) continue;
         allPoints2D.push(...cam.lastValidPoints2D);
         totalClipped += cam.lastClippedCount;
         allAnomalies.push(...cam.lastAnomalies);
@@ -1564,7 +1581,7 @@
             mergedZones.set(z.zone_id, {
               zone_id: z.zone_id,
               count: 0,
-              map_center: z.map_center,
+              map_center: z.map_center ?? projectedZoneCenter(cam, z.polygon),
             });
           }
           mergedZones.get(z.zone_id).count += count;
@@ -1724,6 +1741,7 @@
     }
 
     function drawCameraGlyph(ctx, cam, isHighlighted) {
+      if (!cam.mapPosition) return;
       const [cx, cy] = cam.mapPosition;
       const rad = (cam.directionDeg * Math.PI) / 180;
       const halfFov = ((cam.fovAngleDeg / 2) * Math.PI) / 180;
@@ -1950,9 +1968,11 @@
       }
 
       // 4. Toate camerele active pe hartă
+      const editingCamera = state.interactionMode === 'place_cam' || state.interactionMode === 'draw_fov'
+        ? getSelectedCamera() : null;
       if (showCamIcons) {
         for (const cam of state.cameras) {
-          if (!cam.enabled) continue;
+          if (!cam.enabled || cam === editingCamera) continue;
           drawCameraGlyph(mapCtx, cam, false);
         }
       }
@@ -1992,10 +2012,36 @@
         mapCtx.textAlign = 'left';
         mapCtx.fillText(a.type, a.x + 20, a.y + 4);
       }
+
+      if (editingCamera) drawCameraGlyph(mapCtx, editingCamera, true);
+      if (state.interactionMode === 'draw_fov') drawCoverageDraft(mapCtx, state.tempFovPts);
+    }
+
+    function drawCoverageDraft(ctx, points) {
+      if (!points.length) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.22)';
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+      if (points.length >= 3) {
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#a5b4fc';
+      for (const [x, y] of points) {
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     function drawCrowdBoundary(ctx, cam) {
-      if (!cam.clipToVideo || cam.videoIncludePolygon.length < 3) return;
+      if (!cam.H || !cam.clipToVideo || cam.videoIncludePolygon.length < 3) return;
       ctx.save();
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.8;
@@ -2282,7 +2328,7 @@
       drawCrowdBoundary(mCtx, cam);
 
       // Proiecția zonelor de interes ROI pe harta de calibrare a camerei
-      if (cam.zones) {
+      if (cam.H && cam.zones) {
         for (const z of cam.zones) {
           if (!z.polygon || z.polygon.length < 3) continue;
           const mappedRoi = z.polygon.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
@@ -2301,7 +2347,7 @@
       }
 
       // Proiecția zonelor de excepție pe harta de calibrare a camerei
-      if (cam.exclusionZones) {
+      if (cam.H && cam.exclusionZones) {
         for (const ez of cam.exclusionZones) {
           const mappedEz = ez.polygon.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
           mCtx.fillStyle = 'rgba(244, 63, 94, 0.25)';
@@ -2320,34 +2366,8 @@
         }
       }
 
-      // Poligonul de limite FOV al camerei curente (sau cel în curs de desenare)
-      const polyToDraw =
-        state.interactionMode === 'draw_fov' && state.tempFovPts.length > 0
-          ? state.tempFovPts
-          : cam.fovPolygonMap;
-
-      if (polyToDraw.length > 0) {
-        mCtx.fillStyle = 'rgba(99, 102, 241, 0.22)';
-        mCtx.strokeStyle = '#6366f1';
-        mCtx.lineWidth = 2.5;
-        mCtx.beginPath();
-        polyToDraw.forEach(([px, py], idx) => {
-          if (idx === 0) mCtx.moveTo(px, py);
-          else mCtx.lineTo(px, py);
-        });
-        if (polyToDraw.length >= 3) {
-          mCtx.closePath();
-          mCtx.fill();
-        }
-        mCtx.stroke();
-
-        polyToDraw.forEach(([px, py]) => {
-          mCtx.fillStyle = '#38bdf8';
-          mCtx.beginPath();
-          mCtx.arc(px, py, 4.5, 0, Math.PI * 2);
-          mCtx.fill();
-        });
-      }
+      const coverage = state.interactionMode === 'draw_fov' ? state.tempFovPts : cam.fovPolygonMap;
+      drawCoverageDraft(mCtx, coverage);
 
       // Punctele proiectate doar din această cameră
       mCtx.fillStyle = 'rgba(52, 211, 153, 0.85)';
@@ -2473,6 +2493,8 @@
 
     function syncCameraControlPanel() {
       const cam = getSelectedCamera();
+      const setupLabel = document.getElementById('main-camera-setup-label');
+      setupLabel.textContent = cam.mapPosition ? cam.id : `${cam.id} · fără poziție`;
       document.getElementById('cc-badge-id').textContent = cam.id;
       document.getElementById('chk-cam-enabled').checked = cam.enabled;
       document.getElementById('input-cam-name').value = cam.name;
@@ -2480,7 +2502,8 @@
       document.getElementById('cc-source-status').textContent = `Sursă curentă: ${cam.sourceLabel}`;
       document.getElementById('btn-incident-label').textContent = cam.incidentActive ? 'Oprește Cădere' : 'Simulează Cădere';
 
-      document.getElementById('cam-pos-readout').textContent = `(${Math.round(cam.mapPosition[0])}, ${Math.round(cam.mapPosition[1])})`;
+      document.getElementById('cam-pos-readout').textContent = cam.mapPosition
+        ? `(${cam.mapPosition[0]}, ${cam.mapPosition[1]})` : 'Neplasată';
       document.getElementById('slider-cam-angle').value = cam.directionDeg;
       document.getElementById('val-cam-angle').textContent = `${cam.directionDeg}°`;
       document.getElementById('slider-cam-fov').value = cam.fovAngleDeg;
@@ -2513,18 +2536,21 @@
       }
     }
 
+    function projectedZoneCenter(cam, polygon) {
+      const mapped = polygon.map(([x, y]) => applyHomography(cam.H, x, y));
+      const x = mapped.reduce((sum, p) => sum + p[0], 0) / mapped.length;
+      const y = mapped.reduce((sum, p) => sum + p[1], 0) / mapped.length;
+      return [Math.round(x), Math.round(y)];
+    }
+
     function commitRoiPolygon(polygonPts) {
       if (!polygonPts || polygonPts.length < 3) return;
       const cam = getSelectedCamera();
       const inputEl = document.getElementById('roi-name-input');
       const zoneName = (inputEl ? inputEl.value.trim() : '') || `Zonă ROI #${cam.zones.length + 1}`;
-      const mapped = polygonPts.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
-      const cx = mapped.reduce((s, p) => s + p[0], 0) / mapped.length;
-      const cy = mapped.reduce((s, p) => s + p[1], 0) / mapped.length;
       cam.zones.push({
         zone_id: zoneName,
         polygon: polygonPts.map((p) => [...p]),
-        map_center: [Math.round(cx), Math.round(cy)],
       });
       if (inputEl) inputEl.value = '';
       renderRoiZonesList();
@@ -2538,12 +2564,16 @@
       }
     }
 
-    function commitVideoSectionPolygon(polygonPts) {
+    function polygonHasArea(polygonPts) {
       const twiceArea = polygonPts.reduce((sum, [x, y], i) => {
         const [nextX, nextY] = polygonPts[(i + 1) % polygonPts.length];
         return sum + x * nextY - y * nextX;
       }, 0);
-      if (polygonPts.length < 3 || Math.abs(twiceArea) < 1) {
+      return polygonPts.length >= 3 && Math.abs(twiceArea) >= 1;
+    }
+
+    function commitVideoSectionPolygon(polygonPts) {
+      if (!polygonHasArea(polygonPts)) {
         document.getElementById('interaction-subtitle').textContent = 'Marchează cel puțin 3 puncte care delimitează o suprafață.';
         return;
       }
@@ -2573,6 +2603,11 @@
       const banner = document.getElementById('interaction-banner');
       const title = document.getElementById('interaction-title');
       const sub = document.getElementById('interaction-subtitle');
+      const editingMap = mode === 'place_cam' || mode === 'draw_fov';
+      document.getElementById('main-map-canvas').style.cursor = editingMap ? 'crosshair' : '';
+      document.getElementById('main-camera-edit').classList.toggle('hidden', !editingMap);
+      document.getElementById('main-save-coverage').classList.toggle('hidden', mode !== 'draw_fov');
+      document.getElementById('main-undo-coverage').classList.toggle('hidden', mode !== 'draw_fov');
 
       document.getElementById('fov-draw-controls').classList.toggle('hidden', mode !== 'draw_fov');
       document.getElementById('measure-box').classList.toggle('hidden', mode !== 'measure');
@@ -2591,11 +2626,12 @@
       banner.classList.remove('hidden');
       if (mode === 'place_cam') {
         title.textContent = 'Poziționare Cameră pe Hartă';
-        sub.textContent = 'Dă click pe harta din dreapta (Editor Limite Hartă) unde este montată fizic această cameră.';
+        sub.textContent = 'Alege pe hartă locul unde este montată camera.';
+        document.getElementById('main-camera-edit-status').textContent = `${getSelectedCamera().id} · ${sub.textContent}`;
       } else if (mode === 'draw_fov') {
         title.textContent = 'Desenare Limite Acoperire Cameră pe Hartă (FOV Clipping)';
-        sub.textContent = 'Dă click pe colțurile zonei vizibile pe harta din dreapta (minim 3 puncte), apoi apasă Salvează.';
-        document.getElementById('fov-pts-count').textContent = '0';
+        sub.textContent = 'Marchează cel puțin 3 puncte pe conturul zonei vizibile, apoi salvează.';
+        updateCoverageDraftControls();
       } else if (mode === 'measure') {
         title.textContent = 'Calibrare Scară Metrică';
         sub.textContent = 'Click pe 2 puncte pe harta din dreapta, introdu distanța reală în metri și apasă Aplică.';
@@ -2612,6 +2648,65 @@
         title.textContent = 'Desenare Zonă de Excepție (Structuri / Obstacole)';
         sub.textContent = 'Dă click pe colțurile structurii pe Feed-ul Video (minim 3 puncte), apoi apasă Salvează.';
         document.getElementById('exclude-pts-count').textContent = '0';
+      }
+    }
+
+    function updateCoverageDraftControls(error) {
+      const count = state.tempFovPts.length;
+      document.getElementById('fov-pts-count').textContent = String(count);
+      document.getElementById('main-camera-edit-status').textContent =
+        `${getSelectedCamera().id} · ${error ?? `Marchează minimum 3 puncte pe conturul acoperirii (${count}).`}`;
+      document.getElementById('main-save-coverage').disabled = count < 3;
+      document.getElementById('main-undo-coverage').disabled = count === 0;
+    }
+
+    function startCameraMapEdit(mode) {
+      setInteractionMode(mode);
+      document.getElementById('main-camera-edit').scrollIntoView({ block: 'center' });
+    }
+
+    function commitCameraCoverage() {
+      if (state.interactionMode !== 'draw_fov') return;
+      const polygon = state.tempFovPts;
+      if (!polygonHasArea(polygon)) {
+        const message = 'Marchează cel puțin 3 puncte care delimitează o suprafață.';
+        updateCoverageDraftControls(message);
+        document.getElementById('interaction-subtitle').textContent = message;
+        return;
+      }
+
+      const cam = getSelectedCamera();
+      const xs = polygon.map(([x]) => x);
+      const ys = polygon.map(([, y]) => y);
+      const left = Math.min(...xs);
+      const right = Math.max(...xs);
+      const top = Math.min(...ys);
+      const bottom = Math.max(...ys);
+      const bounds = [[left, top], [right, top], [right, bottom], [left, bottom]];
+      cam.fovPolygonMap = polygon;
+      cam.clipToFov = true;
+      cam.demoProjection = computeHomography(cam.demoCalibPts, bounds);
+      cam.mediaProjection = computeHomography(FRAME_CORNERS, bounds);
+      cam.H = cam.sourceMode === 'demo' ? cam.demoProjection : cam.mediaProjection;
+      resetCameraDetections(cam);
+      setInteractionMode('none');
+      syncCameraControlPanel();
+    }
+
+    function editCameraOnMap(event) {
+      const mode = state.interactionMode;
+      if (mode !== 'place_cam' && mode !== 'draw_fov') return;
+      const point = getCanvasClickCoords(event.currentTarget, event);
+      if (mode === 'place_cam') {
+        const cam = getSelectedCamera();
+        cam.mapPosition = point;
+        syncCameraControlPanel();
+        setInteractionMode(cam.fovPolygonMap.length ? 'none' : 'draw_fov');
+      } else {
+        const last = state.tempFovPts.at(-1);
+        if (last && last[0] === point[0] && last[1] === point[1]) return;
+        state.tempFovPts.push(point);
+        updateCoverageDraftControls();
       }
     }
 
@@ -2719,8 +2814,8 @@
 
       // Adăugare / Ștergere Cameră
       document.getElementById('btn-add-camera').addEventListener('click', () => {
-        const nextNum = state.cameras.length + 1;
-        const id = `CAM-0${nextNum}`;
+        const nextNum = state.nextCameraNumber++;
+        const id = `CAM-${String(nextNum).padStart(2, '0')}`;
         const palette = ['#c084fc', '#f472b6', '#22d3ee', '#facc15'];
         const newCam = buildCameraObject({
           id,
@@ -2728,24 +2823,24 @@
           location: 'Zonă Festival',
           accentColor: palette[(nextNum - 1) % palette.length],
           demoPreset: 'gate_bar_est',
-          mapPosition: [480, 480],
           directionDeg: 270,
           fovAngleDeg: 75,
           demoCalibPts: [[150, 150], [810, 150], [810, 560], [150, 560]],
-          dstCalibPts: [[320, 260], [640, 260], [640, 500], [320, 500]],
-          fovPolygonMap: [[310, 250], [650, 250], [650, 510], [310, 510]],
+          fovPolygonMap: [],
           zones: [],
         });
         state.cameras.push(newCam);
         state.selectedCameraId = id;
         syncCameraControlPanel();
         renderCameraTabs();
+        startCameraMapEdit('place_cam');
       });
 
       document.getElementById('btn-delete-camera').addEventListener('click', () => {
         if (state.cameras.length <= 1) return;
         state.cameras = state.cameras.filter((c) => c.id !== state.selectedCameraId);
         state.selectedCameraId = state.cameras[0].id;
+        setInteractionMode('none');
         syncCameraControlPanel();
         renderCameraTabs();
       });
@@ -2840,8 +2935,12 @@
       });
 
       // Butoane Moduri Interactive
-      document.getElementById('btn-mode-place-cam').addEventListener('click', () => setInteractionMode('place_cam'));
-      document.getElementById('btn-mode-draw-fov').addEventListener('click', () => setInteractionMode('draw_fov'));
+      for (const id of ['btn-mode-place-cam', 'main-place-camera']) {
+        document.getElementById(id).addEventListener('click', () => startCameraMapEdit('place_cam'));
+      }
+      for (const id of ['btn-mode-draw-fov', 'main-draw-coverage']) {
+        document.getElementById(id).addEventListener('click', () => startCameraMapEdit('draw_fov'));
+      }
       document.getElementById('btn-mode-measure').addEventListener('click', () => setInteractionMode('measure'));
       document.getElementById('btn-mode-video-section').addEventListener('click', () => setInteractionMode('video_section'));
       document.getElementById('btn-quick-video-section').addEventListener('click', () => setInteractionMode('video_section'));
@@ -2887,17 +2986,16 @@
       document.getElementById('btn-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
       document.getElementById('hud-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
 
-      document.getElementById('btn-finish-fov').addEventListener('click', () => {
-        if (state.tempFovPts.length >= 3) {
-          const cam = getSelectedCamera();
-          cam.fovPolygonMap = state.tempFovPts.map((p) => [...p]);
-          cam.clipToFov = true;
-          document.getElementById('chk-clip-fov').checked = true;
-        }
-        setInteractionMode('none');
+      for (const id of ['btn-finish-fov', 'main-save-coverage']) {
+        document.getElementById(id).addEventListener('click', commitCameraCoverage);
+      }
+      for (const id of ['btn-cancel-fov', 'main-cancel-camera-edit']) {
+        document.getElementById(id).addEventListener('click', () => setInteractionMode('none'));
+      }
+      document.getElementById('main-undo-coverage').addEventListener('click', () => {
+        state.tempFovPts.pop();
+        updateCoverageDraftControls();
       });
-
-      document.getElementById('btn-cancel-fov').addEventListener('click', () => setInteractionMode('none'));
 
       document.getElementById('btn-apply-scale').addEventListener('click', () => {
         if (state.tempMeasurePts.length === 2) {
@@ -2925,6 +3023,10 @@
       });
 
       window.addEventListener('keydown', (e) => {
+        if (state.interactionMode === 'place_cam' || state.interactionMode === 'draw_fov') {
+          if (e.key === 'Escape') setInteractionMode('none');
+          return;
+        }
         if (
           state.interactionMode !== 'exclude' &&
           state.interactionMode !== 'roi' &&
@@ -2965,23 +3067,17 @@
         }
       });
 
-      // Click pe Editorul Izolat de Hartă al Camerei Selectate (dreapta)
-      document.getElementById('cc-calib-map-canvas').addEventListener('click', (e) => {
-        const pt = getCanvasClickCoords(e.currentTarget, e);
-        const cam = getSelectedCamera();
+      document.getElementById('main-map-canvas').addEventListener('click', editCameraOnMap);
 
-        if (state.interactionMode === 'place_cam') {
-          cam.mapPosition = pt;
-          syncCameraControlPanel();
-          setInteractionMode('none');
-        } else if (state.interactionMode === 'draw_fov') {
-          state.tempFovPts.push(pt);
-          document.getElementById('fov-pts-count').textContent = String(state.tempFovPts.length);
-        } else if (state.interactionMode === 'measure') {
+      // Editorul camerei folosește aceeași configurare ca harta principală.
+      document.getElementById('cc-calib-map-canvas').addEventListener('click', (e) => {
+        if (state.interactionMode === 'measure') {
           if (state.tempMeasurePts.length < 2) {
-            state.tempMeasurePts.push(pt);
+            state.tempMeasurePts.push(getCanvasClickCoords(e.currentTarget, e));
             document.getElementById('measure-pts-count').textContent = String(state.tempMeasurePts.length);
           }
+        } else {
+          editCameraOnMap(e);
         }
       });
 
