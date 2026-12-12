@@ -1,28 +1,9 @@
+# Festival Crowd Intelligence — Documentație Arhitecturală & Istoric Dezvoltare
 
+Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence (`festival_crowd_heatmap_fix.html`) — un sistem 100% web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V7.7).
 
+## 1. Scopul Sistemului & Modulele Operaționale Acoperite
 
-
-
-
-Outputs
-
-festival_crowd_heatmap_fix.html
-HTML
-
-festival_crowd_intelligence.md
-Doc
-
-Sources
-
-festival_crowd_heatmap_fix.html
-
-image(4).png
-
-festival_crowd_intelligence.md
-Festival Crowd Intelligence — Documentație Arhitecturală & Istoric Dezvoltare
-Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence (festival_crowd_heatmap_fix.html) — un sistem 100% web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V7.6).
-
-1. Scopul Sistemului & Modulele Operaționale Acoperite
 Platforma procesează fluxuri video (.mp4, .webm) și imagini aeriene/statice (.png, .jpg, .webp) direct în browser, acoperind următoarele funcționalități:
 
 Monitorizarea Cozilor la Baruri și Magazine (#1 — Queue Intelligence):
@@ -31,15 +12,8 @@ Contorizează în timp real persoanele aflate în poligoanele ROI (Region of Int
 
 Estimează timpul de așteptare din numărul de persoane ($N$) și rata de servire ($R$). Versiunea curentă folosește o rată fixă de 4,5 persoane pe minut.
 
-T
-=
-N
-R
-T= 
-R
-N
-​
- 
+
+$$T = \frac{N}{R}$$
 
 Detectarea Îmbulzelii în Timp Real (#2 — AI Crowd Density Tracking):
 
@@ -59,8 +33,10 @@ Alerte Automate la Detectarea Anomaliilor (#8):
 
 Marchează posibile posturi orizontale pe baza proporțiilor detecției și afișează incidentul declanșat manual în demo. Staționarea rămâne o estimare în telemetrie.
 
-2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V7.6)
-Versiunea 1.0 — Arhitectura Python Decuplată & Sandbox Streamlit
+## 2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V7.7)
+
+### Versiunea 1.0 — Arhitectura Python Decuplată & Sandbox Streamlit
+
 Structură modulară în 4 componente:
 
 calibrate.py: Utilitar OpenCV pentru calibrarea omografică în 4 puncte (P1–P4), estimarea scării metrice ($\text{metri}/\text{pixel}$) și definirea poligoanelor ROI.
@@ -71,34 +47,39 @@ core_metrics.py: Motor matematic decuplat de UI care proiectează punctul de con
 
 sandbox_app.py: Interfață Streamlit split-screen + AGENTS.md cu reguli arhitecturale.
 
-Versiunea 2.0 — Migrarea 100% Web-Based (festival_crowd_sandbox.html)
+### Versiunea 2.0 — Migrarea 100% Web-Based (festival_crowd_sandbox.html)
+
 Eliminarea dependenței de terminal și instalări locale: Întregul pipeline a fost portat într-o aplicație web single-file care rulează nativ în browser.
 
 Inference & Matematică în Browser: Integrare TensorFlow.js (COCO-SSD) + solver liniar Gaussian în JavaScript pentru calculul matricei de omografie $3 \times 3$ în timp real, cu suport pentru upload de imagini și videoclipuri.
 
-Versiunea 3.0 — Arhitectura Multi-Cameră, Poziționare Fizică & FOV Clipping
+### Versiunea 3.0 — Arhitectura Multi-Cameră, Poziționare Fizică & FOV Clipping
+
 Suport Multi-Cameră: Gestionare simultană pentru multiple camere din locații diferite (CAM-01: Mainstage Aerian, CAM-02: Bar Nord Close-Up, CAM-03: Poartă B & Bar Est, plus adăugare camere noi).
 
 Plasare Fizică & Orientare pe Hartă: Configurare poziție $(X, Y)$, azimut ($0^\circ\text{--}359^\circ$), unghi de deschidere al lentilei (FOV) și scară metrică (📏 Scară Distanță).
 
 Limite de Acoperire pe Hartă (FOV Boundary Clipping): Fiecare cameră are un poligon de acoperire pe hartă (✏️ Desenează Limite sau 🔄 Limite din P1–P4); detecțiile proiectate în afara lui sunt excluse automat din heatmap și densitate.
 
-Versiunea 4.0 — Separarea Hărții Main Globale de Command Center-ul per Cameră
+### Versiunea 4.0 — Separarea Hărții Main Globale de Command Center-ul per Cameră
+
 Harta Main Festival (Globală & Imutabilă): Panoul superior afișează permanent agregarea tuturor camerelor active și nu se modifică atunci când operatorul navighează între camere.
 
 Command Center Izolat per Cameră: Panoul inferior oferă fiecărei camere propriul tab, propriul buton de upload, propriul canvas de detecții și propriul editor izolat de calibrare și limite pe hartă.
 
-Versiunea 5.0 — Motor Hibrid High-Density Crowd (SAHI + P2PNet Integral Image)
+### Versiunea 5.0 — Motor Hibrid High-Density Crowd (SAHI + P2PNet Integral Image)
+
 SAHI Tiled Inference (3x3 / 4x4): Împarte cadrul în ferestre suprapuse la rezoluție nativă și fuzionează rezultatele prin Non-Maximum Suppression (NMS) spațial.
 
-Detector Multi-Scală cu Imagini Integrale ($O(1)$) & Gradient de Perspectivă: Adaptează automat dimensiunea țintei de la $0.50\times$ în plan îndepărtat (lângă Mainstage, $4\text{--}6,\text{px}$) până la $1.45\times$ în prim-plan (lângă poartă, $11\text{--}15,\text{px}$).
+Detector Multi-Scală cu Imagini Integrale ($O(1)$) & Gradient de Perspectivă: Adaptează automat dimensiunea țintei de la $0.50\times$ în plan îndepărtat (lângă Mainstage, $4\text{--}6\,\text{px}$) până la $1.45\times$ în prim-plan (lângă poartă, $11\text{--}15\,\text{px}$).
 
-Versiunea 6.0 — Heatmap Continuu Float32 & Detector cu Izotropie pe 4 Axe
+### Versiunea 6.0 — Heatmap Continuu Float32 & Detector cu Izotropie pe 4 Axe
+
 Heatmap Termic Catifelat (Float32 + Separable Gaussian Blur + THERMAL_LUT):
 
 Înlocuirea punctelor radiale pe 8 biți (care saturau arena în roșu la mulțimi mari) cu o acumulare biliniară în virgulă mobilă (Float32Array), filtrată printr-un kernel Gaussian 1D separabil și mapată printr-o tabelă continuă de culori (Albastru → Cyan → Verde → Galben → Portocaliu → Roșu).
 
-Adăugarea controalelor live pe Harta Main pentru Rază Heat ($14\text{--}65,\text{px}$) și Intensitate ($0.3\times\text{--}2.2\times$).
+Adăugarea controalelor live pe Harta Main pentru Rază Heat ($14\text{--}65\,\text{px}$) și Intensitate ($0.3\times\text{--}2.2\times$).
 
 Detector cu Izotropie pe 4 Axe Opuse & Prag Adaptiv pe Scenă:
 
@@ -106,11 +87,12 @@ Evaluează contrastul RGB + luminanță pe 8 vecini organizați pe 4 axe (N-S, E
 
 Calibrare adaptivă pe energia scenei (highEnergyRatio < 0.06): ridică automat pragul în scenele aerisite (puțini oameni pe iarbă/pământ) fără a afecta sensibilitatea în mulțimile compacte.
 
-Filtrarea casetelor supradimensionate din COCO-SSD ($> 18%$ lățime / $> 25%$ înălțime) pentru a elimina alarmele false de tip ANOMALY.
+Filtrarea casetelor supradimensionate din COCO-SSD ($> 18\%$ lățime / $> 25\%$ înălțime) pentru a elimina alarmele false de tip ANOMALY.
 
 Feed Video Curat: Eliminarea punctelor gri automate din afara limitelor FOV (de pe scenă, camioane, copaci sau backstage).
 
-Versiunea 7.0 — Excepții Poligonale pe Bază de Linii & Pacing Stabil 30 FPS
+### Versiunea 7.0 — Excepții Poligonale pe Bază de Linii & Pacing Stabil 30 FPS
+
 Sistem de Excepții Poligonale pe Bază de Linii (✏️ Desenează Excepție / 🚫 + Excepție):
 
 Funcționează identic cu instrumentul „Desenează Limite” de pe hartă: operatorul dă click pe colțurile oricărei structuri statice (turnul de sunet FOH, corturi, schele) direct pe feed-ul camerei pentru a trasa poligonul pas cu pas, cu linie de ghidaj punctată până la cursor.
@@ -121,55 +103,79 @@ Detecțiile din interiorul poligoanelor de excepție sunt eliminate complet din 
 
 Optimizare Completă pentru Rulare Fluidă la 30 FPS:
 
-Pacing strict la 30 FPS ($33.33,\text{ms}/\text{cadru}$): Elimină fluctuațiile de frame-time și sacadările interfeței.
+Pacing strict la 30 FPS ($33.33\,\text{ms}/\text{cadru}$): Elimină fluctuațiile de frame-time și sacadările interfeței.
 
 SAHI Incremental (1 tile per tick): Distribuie inferența neuronală pe cadrele succesive fără a bloca firul principal de execuție.
 
 Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt procesate o singură dată (până la modificarea parametrilor CV), iar heatmap-ul și KPI-urile se redesenează doar când datele se schimbă efectiv.
 
-Versiunea 7.1 — Heatmap actualizat din detecțiile curente
-Heatmap-ul folosește pozițiile curente ale persoanelor detectate. Zonele calde urmează mulțimea, iar stratul termic se golește când nu mai există detecții valide. Randarea este reutilizată cât timp pozițiile, raza și intensitatea rămân identice.
-Staționarea peste 45 de secunde nu mai declanșează automat o alertă. Estimarea rămâne disponibilă în câmpul dwell_sec.
-În SAHI 4×4, fiecare subimagine își înlocuiește rezultatele la următoarea scanare, inclusiv atunci când devine goală. Cadrele sunt procesate pe rând.
-În demo, participanții rămân în mișcare în interiorul arenei, iar coada de la Bar Est se recirculă.
-Versiunea 7.2 — Proiecție automată din colțurile cadrului și zona de interes
-Pentru imaginile și videoclipurile încărcate, aplicația folosește automat cele patru colțuri ale cadrului ca puncte sursă pentru proiecția pe hartă. Colțurile sunt asociate cu zona preconfigurată pentru cameră. Controlul de calibrare manuală și marcajele P1–P4 au fost eliminate din interfață. Camerele demo folosesc proiecțiile lor preconfigurate.
-În Zonă de interes (ROI) → Desenează limitele, operatorul trasează conturul mulțimii pe imagine sau video. Cu filtrul activ, aplicația include în heatmap, densitate și telemetrie doar detecțiile al căror punct de contact cu solul se află în interiorul poligonului și trece de celelalte filtre ale camerei.
-Conturul selectat este proiectat pe harta camerei și apare pe harta globală când stratul Limite camere și ROI este activ. Zonele de coadă se trasează cu + Zonă de coadă în același panou.
-Fiecare cameră reține separat conturul mulțimii din demo și conturul folosit pentru fișierele încărcate.
-Versiunea 7.3 — Poziția și acoperirea camerei pe Harta Main Festival
-Adaugă Cameră selectează camera nouă și pornește configurarea pe harta principală. Primul click fixează poziția fizică a camerei. Aplicația trece apoi la desenarea zonei de acoperire.
-Operatorul marchează cel puțin trei puncte pe conturul zonei vizibile și apasă Salvează acoperirea. Ultimul punct înapoi elimină ultimul punct adăugat. Anulează renunță la conturul nesalvat.
-Aplicația proiectează colțurile cadrului încărcat pe dreptunghiul care încadrează conturul. Cu filtrul de acoperire activ, detecțiile proiectate în afara poligonului sunt excluse din heatmap și telemetrie. O cameră nouă contribuie la harta globală după stabilirea poziției și a acoperirii.
-Pentru o cameră existentă, Plasează camera actualizează poziția marcajului, iar Desenează acoperirea actualizează atât conturul zonei vizibile, cât și proiecția detecțiilor. Conturul de pe hartă și ROI-ul trasat pe feed se aplică împreună când ambele filtre sunt active.
-Versiunea 7.4 — Detector configurabil pentru fiecare cameră
-În panoul Detectorul camerei selectate, operatorul poate alege modelul de detecție, pragul de încredere, dimensiunea medie a unei persoane în pixeli și contrastul minim. Dimensiunea și contrastul se aplică modurilor care folosesc detectorul geometric P2P-Blob.
-Fiecare cameră reține valorile sale în sesiunea curentă, inclusiv atunci când operatorul schimbă tabul sau feed-ul. O cameră nouă pornește cu modelul hibrid, pragul de încredere de 0,24, dimensiunea de 8 px și contrastul minim de 20.
-La modificarea parametrilor, aplicația recalculează detecțiile camerei respective. Rezultatele unei inferențe pornite cu setările vechi sunt ignorate. Pragul de alertă pentru densitate se aplică la nivelul festivalului.
-Heatmap-ul global colorează zonele în funcție de numărul de detecții proiectate în Rază numărare. Paleta folosește o scară comună pentru toate camerele, cu rază implicită de 68 px pe hartă.
-Versiunea 7.5 — Numărarea persoanelor în fotografii cu perspectivă mixtă
-Automat pentru fotografii este setarea implicită. COCO-SSD verifică fotografia întreagă și decupaje suprapuse. Când prim-planul conține persoane mari sau operatorul selectează Apropiere · Prioritate COCO-SSD, detectorul verifică suplimentar partea de sus a cadrului cu decupaje mai mici, pentru persoanele aflate la distanță.
-Aplicația compară casetele între treceri și păstrează o singură detecție când poziția și suprapunerea indică aceeași persoană. Cadrul complet are prioritate când un decupaj identifică doar o parte a corpului.
-Dacă COCO-SSD nu este disponibil sau întoarce zero detecții, panoul camerei indică Estimare geometrică filtrată. Estimarea folosește dimensiuni mai mici și un prag de contrast mai scăzut în fundal. În prim-plan, folosește dimensiuni mai mari și o distanță mai mare între punctele păstrate. Filtrele reduc punctele generate de liniile continue și de elementele repetitive, cum ar fi balustradele.
-Pentru estimarea geometrică, aplicația folosește limitele verticale ale ROI-ului activ pentru a aproxima distanța. Marginea superioară reprezintă fundalul, iar marginea inferioară, prim-planul. În lipsa unui ROI activ, se folosesc marginile cadrului. Modelul hibrid rămâne disponibil pentru cadrele aeriene.
-Verificările au folosit imagini sintetice cu ținte mici în fundal, marcaje duplicate în prim-plan și balustrade. Precizia pe fotografia originală a festivalului rămâne de verificat.
-Versiunea 7.6 — Redare video separată de analiza mulțimii
-Preview-ul citește cadrele curente din playerul video și țintește 30 FPS. Randarea nu așteaptă finalizarea inferenței.
-Pentru fiecare cameră video activă, aplicația capturează un cadru la aproximativ 650 ms. Detectorul analizează imaginea capturată, iar modurile SAHI își procesează toate decupajele din același cadru.
-O cameră are cel mult un cadru în așteptare. Dacă detectorul lucrează încă, următoarea captură o înlocuiește pe cea din așteptare. Captura rămâne periodică în timpul redării, iar ritmul actualizărilor depinde de durata inferenței.
-Numărătoarea și heatmap-ul reflectă ultimul cadru analizat pentru fiecare cameră. În dreptul preview-ului, eticheta analiză la … s arată momentul din videoclip al rezultatului afișat.
-3. Arhitectura & Pipeline-ul Matematic Curent
-Redare și eșantionare video
+### Versiunea 7.1 — Heatmap actualizat din detecțiile curente
 
-Pentru video, mainLoop randează preview-ul, iar captureVideoSamples copiază periodic cadrul curent al fiecărei camere active. analyzeCameras preia cadrul din așteptare, iar detectVideoSample aplică setările detectorului acelei camere. Rezultatul este publicat după analiză, în timp ce playerul poate continua redarea. În pauză, aplicația nu reanalizează periodic cadrul înghețat.
+- Heatmap-ul folosește pozițiile curente ale persoanelor detectate. Zonele calde urmează mulțimea, iar stratul termic se golește când nu mai există detecții valide. Randarea este reutilizată cât timp pozițiile, raza și intensitatea rămân identice.
+- Staționarea peste 45 de secunde nu mai declanșează automat o alertă. Estimarea rămâne disponibilă în câmpul `dwell_sec`.
+- În SAHI 4×4, fiecare subimagine își înlocuiește rezultatele la următoarea scanare, inclusiv atunci când devine goală. Cadrele sunt procesate pe rând.
+- În demo, participanții rămân în mișcare în interiorul arenei, iar coada de la Bar Est se recirculă.
+
+### Versiunea 7.2 — Proiecție automată din colțurile cadrului și zona de interes
+
+- Pentru imaginile și videoclipurile încărcate, aplicația folosește automat cele patru colțuri ale cadrului ca puncte sursă pentru proiecția pe hartă. Colțurile sunt asociate cu zona preconfigurată pentru cameră. Controlul de calibrare manuală și marcajele P1–P4 au fost eliminate din interfață. Camerele demo folosesc proiecțiile lor preconfigurate.
+- În **Zonă de interes (ROI) → Desenează limitele**, operatorul trasează conturul mulțimii pe imagine sau video. Cu filtrul activ, aplicația include în heatmap, densitate și telemetrie doar detecțiile al căror punct de contact cu solul se află în interiorul poligonului și trece de celelalte filtre ale camerei.
+- Conturul selectat este proiectat pe harta camerei și apare pe harta globală când stratul **Limite camere și ROI** este activ. Zonele de coadă se trasează cu **+ Zonă de coadă** în același panou.
+- Fiecare cameră reține separat conturul mulțimii din demo și conturul folosit pentru fișierele încărcate.
+
+### Versiunea 7.3 — Poziția și acoperirea camerei pe Harta Main Festival
+
+- **Adaugă Cameră** selectează camera nouă și pornește configurarea pe harta principală. Primul click fixează poziția fizică a camerei. Aplicația trece apoi la desenarea zonei de acoperire.
+- Operatorul marchează cel puțin trei puncte pe conturul zonei vizibile și apasă **Salvează acoperirea**. **Ultimul punct înapoi** elimină ultimul punct adăugat. **Anulează** renunță la conturul nesalvat.
+- Aplicația proiectează colțurile cadrului încărcat pe dreptunghiul care încadrează conturul. Cu filtrul de acoperire activ, detecțiile proiectate în afara poligonului sunt excluse din heatmap și telemetrie. O cameră nouă contribuie la harta globală după stabilirea poziției și a acoperirii.
+- Pentru o cameră existentă, **Plasează camera** actualizează poziția marcajului, iar **Desenează acoperirea** actualizează atât conturul zonei vizibile, cât și proiecția detecțiilor. Conturul de pe hartă și ROI-ul trasat pe feed se aplică împreună când ambele filtre sunt active.
+
+### Versiunea 7.4 — Detector configurabil pentru fiecare cameră
+
+- În panoul **Detectorul camerei selectate**, operatorul poate alege modelul de detecție, pragul de încredere, dimensiunea medie a unei persoane în pixeli și contrastul minim. Dimensiunea și contrastul se aplică modurilor care folosesc detectorul geometric P2P-Blob.
+- Fiecare cameră reține valorile sale în sesiunea curentă, inclusiv atunci când operatorul schimbă tabul sau feed-ul. O cameră nouă pornește cu modelul hibrid, pragul de încredere de 0,24, dimensiunea de 8 px și contrastul minim de 20.
+- La modificarea parametrilor, aplicația recalculează detecțiile camerei respective. Rezultatele unei inferențe pornite cu setările vechi sunt ignorate. Pragul de alertă pentru densitate se aplică la nivelul festivalului.
+- Heatmap-ul global colorează zonele în funcție de numărul de detecții proiectate în **Rază numărare**. Paleta folosește o scară comună pentru toate camerele, cu rază implicită de 68 px pe hartă.
+
+### Versiunea 7.5 — Numărarea persoanelor în fotografii cu perspectivă mixtă
+
+- **Automat pentru fotografii** este setarea implicită. COCO-SSD verifică fotografia întreagă și decupaje suprapuse. Când prim-planul conține persoane mari sau operatorul selectează **Apropiere · Prioritate COCO-SSD**, detectorul verifică suplimentar partea de sus a cadrului cu decupaje mai mici, pentru persoanele aflate la distanță.
+- Aplicația compară casetele între treceri și păstrează o singură detecție când poziția și suprapunerea indică aceeași persoană. Cadrul complet are prioritate când un decupaj identifică doar o parte a corpului.
+- Dacă COCO-SSD nu este disponibil sau întoarce zero detecții, panoul camerei indică **Estimare geometrică filtrată**. Estimarea folosește dimensiuni mai mici și un prag de contrast mai scăzut în fundal. În prim-plan, folosește dimensiuni mai mari și o distanță mai mare între punctele păstrate. Filtrele reduc punctele generate de liniile continue și de elementele repetitive, cum ar fi balustradele.
+- Pentru estimarea geometrică, aplicația folosește limitele verticale ale ROI-ului activ pentru a aproxima distanța. Marginea superioară reprezintă fundalul, iar marginea inferioară, prim-planul. În lipsa unui ROI activ, se folosesc marginile cadrului. Modelul hibrid rămâne disponibil pentru cadrele aeriene.
+- Verificările au folosit imagini sintetice cu ținte mici în fundal, marcaje duplicate în prim-plan și balustrade. Precizia pe fotografia originală a festivalului rămâne de verificat.
+
+### Versiunea 7.6 — Redare video separată de analiza mulțimii
+
+- Preview-ul citește cadrele curente din playerul video și țintește **30 FPS**. Randarea nu așteaptă finalizarea inferenței.
+- Pentru fiecare cameră video activă, aplicația capturează un cadru la aproximativ **650 ms**. Detectorul analizează imaginea capturată, iar modurile SAHI își procesează toate decupajele din același cadru.
+- O cameră are cel mult un cadru în așteptare. Dacă detectorul lucrează încă, următoarea captură o înlocuiește pe cea din așteptare. Captura rămâne periodică în timpul redării, iar ritmul actualizărilor depinde de durata inferenței.
+- Numărătoarea și heatmap-ul reflectă ultimul cadru analizat pentru fiecare cameră. În dreptul preview-ului, eticheta **analiză la … s** arată momentul din videoclip al rezultatului afișat.
+
+### Versiunea 7.7 — Harta festivalului, pagini separate și calibrare prin repere
+
+- **Pagini separate.** Bara de navigare are două pagini: **Hartă & heatmap** (harta globală, KPI-uri, alerte, căutare locuri) și **Calibrare camere** (Command Center-ul per cameră). Datele și analiza rulează continuu, indiferent de pagina deschisă.
+- **Harta oficială a festivalului** înlocuiește harta schematică. Scara implicită este 0,307 m/px, iar **Rază numărare** pornește de la 18 px. Pozițiile camerelor demo, acoperirile și centrele cozilor sunt aliniate cu noua hartă. **Încarcă Hartă Festival** rămâne disponibil.
+- **Hartă interactivă.** Harta se mută prin tragere, zoom-ul se face cu rotița sau cu butoanele +/−/⟲. Pinii locurilor (baruri, WC, medical, zone) se filtrează din căutare și pe categorii. La baruri, lista arată timpul estimat de așteptare din cozi. **Model 3D** afișează harta ca sol 3D, cu heatmap-ul suprapus, vedere de ansamblu și mod „La sol”. Plasarea camerei și desenarea acoperirii funcționează și cu harta mărită.
+- **Calibrare prin repere (imagine ↔ hartă).** În pagina **Calibrare camere**, apeși **Începe calibrarea**, apoi alternezi: un punct pe feed, același punct pe harta din dreapta. De la 2 repere se calculează azimutul, înclinarea și înălțimea camerei. De la 3 repere, opțional, și poziția și FOV-ul. Fiecare reper își afișează eroarea în metri. Pe hartă, o linie punctată leagă punctul ales de locul în care îl proiectează modelul. După calibrare, detecțiile se proiectează prin modelul fizic al camerei, acoperirea devine conturul real al solului văzut, iar punctele de dincolo de cel mai îndepărtat reper sunt excluse. **Șterge reperele** revine la proiecția din colțurile cadrului.
+- **Imaginea camerelor pe sol.** Stratul cu același nume redresează cadrul camerei pe hartă, în vedere de sus, cam de 4 ori pe secundă. La video se folosește cadrul curent din player. Editorul hărții camerei afișează mereu această proiecție, ca să poți verifica alinierea din ochi.
+
+- **Încărcare video mai robustă.** Câmpul de upload acceptă orice imagine sau video, inclusiv `.mov`, `.m4v`, `.mkv` și `.avi`. Când sistemul nu raportează tipul fișierului, aplicația îl identifică după extensie. Același fișier poate fi încărcat din nou, de exemplu după **Reset Demo**. Dacă browserul nu poate reda videoclipul (de exemplu HEVC/H.265), sub **Upload Feed** apare un mesaj care recomandă conversia în MP4 (H.264) sau WebM. Pentru o cameră fără poziție și acoperire pe hartă, eticheta feed-ului indică pașii lipsă.
+- Captura periodică a cadrelor video la aproximativ **650 ms** rămâne neschimbată.
+
+## 3. Arhitectura & Pipeline-ul Matematic Curent
+
+**Redare și eșantionare video**
+
+Pentru video, `mainLoop` randează preview-ul, iar `captureVideoSamples` copiază periodic cadrul curent al fiecărei camere active. `analyzeCameras` preia cadrul din așteptare, iar `detectVideoSample` aplică setările detectorului acelei camere. Rezultatul este publicat după analiză, în timp ce playerul poate continua redarea. În pauză, aplicația nu reanalizează periodic cadrul înghețat.
 
 Fluxul de mai jos se aplică fiecărui cadru selectat pentru analiză.
 
-Detecția persoanelor (processCameraFrame, detectPhoto)
+**Detecția persoanelor** (`processCameraFrame`, `detectPhoto`)
 
 Procesarea citește modelul și parametrii din setările camerei care furnizează cadrul. În modul hibrid, combină detectorul P2P-Blob (izotropie pe 4 axe și gradient de perspectivă) cu inferența neuronală incrementală SAHI (COCO-SSD), cu fuziune prin NMS spațial. Pentru fotografii în modurile Automat și Apropiere, aplicația combină detecțiile COCO-SSD de la mai multe scări și folosește estimarea geometrică filtrată când trecerile neurale nu produc detecții.
 
-Filtrarea zonei mulțimii (cam.videoIncludePolygon)
+**Filtrarea zonei mulțimii** (`cam.videoIncludePolygon`)
 
 Când filtrul ROI este activ și există un contur salvat, aplicația verifică mai întâi dacă punctul de contact cu solul al detecției se află în poligonul trasat pe feed.
 
@@ -177,87 +183,12 @@ Filtrare Manuală a Structurilor (cam.exclusionZones):
 
 Verifică prin algoritmul Ray-Casting (pointInPolygon) dacă foot_point sau centrul bbox se află într-un poligon de excepție definit de operator. Dacă da, detecția este ignorată.
 
-Proiecție Omografică (applyHomography):
+Proiecție pe hartă (camToMap):
 
-Pentru un fișier încărcat, matricea este calculată automat din colțurile cadrului și dreptunghiul care încadrează acoperirea trasată pe hartă. Camerele presetate folosesc proiecția inițială până când operatorul salvează un nou contur. Transformă punctul de contact cu solul $(x_{\text{foot}}, y_{\text{foot}})$ în coordonate pe harta 2D prin matricea $3 \times 3$ a camerei:
+După calibrarea prin repere, punctul de contact este proiectat prin modelul fizic al camerei (poziție, azimut, înclinare, înălțime, FOV), cu limită la distanța maximă. Fără repere se folosește omografia. Pentru un fișier încărcat, matricea este calculată automat din colțurile cadrului și dreptunghiul care încadrează acoperirea trasată pe hartă. Camerele presetate folosesc proiecția inițială până când operatorul salvează un nou contur. Transformă punctul de contact cu solul $(x_{\text{foot}}, y_{\text{foot}})$ în coordonate pe harta 2D prin matricea $3 \times 3$ a camerei:
 
-[
-u
-′
-v
-′
-w
-]
-=
-H
-⋅
-[
-x
-foot
-y
-foot
-1
-]
-,
-X
-map
-=
-u
-′
-w
-,
-Y
-map
-=
-v
-′
-w
-​
-  
-u 
-′
- 
-v 
-′
- 
-w
-​
-  
-​
- =H⋅ 
-​
-  
-x 
-foot
-​
- 
-y 
-foot
-​
- 
-1
-​
-  
-​
- ,X 
-map
-​
- = 
-w
-u 
-′
- 
-​
- ,Y 
-map
-​
- = 
-w
-v 
-′
- 
-​
- 
+
+$$\begin{bmatrix} u' \\ v' \\ w \end{bmatrix} = H \cdot \begin{bmatrix} x_{\text{foot}} \\ y_{\text{foot}} \\ 1 \end{bmatrix}, \quad X_{\text{map}} = \frac{u'}{w}, \quad Y_{\text{map}} = \frac{v'}{w}$$
 
 Filtrare Limite Hartă (FOV Clipping):
 
@@ -267,9 +198,11 @@ Agregare Globală & Randare Heatmap (aggregateGlobalTelemetry & drawThermalHeatm
 
 Agregă detecțiile proiectate ale camerelor active în telemetria globală. Heatmap-ul însumează detecțiile din jurul fiecărei celule, apoi netezește contururile printr-un filtru Gaussian separabil. Culorile folosesc maximul global al cadrului și o referință minimă de 12 detecții pentru capătul roșu al paletei.
 
-Exemplu de telemetrie globală
+### Exemplu de telemetrie globală
+
 Exemplul include un singur punct reprezentativ din lista de detecții.
 
+```json
 {
   "frame_idx": 360,
   "timestamp_sec": 12.0,
@@ -323,14 +256,14 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
     }
   ]
 }
-4. Ghid Rapid de Utilizare pentru Operator
-Alege sau adaugă camera. Apasă Adaugă Cameră, apoi dă click pe locul unde este montată, direct pe Harta Main Festival. Pentru o cameră existentă, selectează-i tabul și apasă Plasează camera deasupra hărții.
-Trasează acoperirea. După plasarea unei camere noi, marchează minimum trei puncte pe conturul zonei vizibile și apasă Salvează acoperirea. Pentru a edita acest contur ulterior, selectează camera și apasă Desenează acoperirea.
-Încarcă imaginea sau videoclipul. Apasă Upload Feed. Aplicația proiectează automat colțurile cadrului în zona configurată pe hartă. Pentru video, eticheta analiză la … s indică momentul la care au fost calculate punctele și numărătoarea afișate.
-Delimitează mulțimea pe feed. În Zonă de interes (ROI) → Desenează limitele, marchează cel puțin trei puncte pe conturul mulțimii și apasă Salvează. Folosește Șterge limitele pentru a elimina conturul sau debifează Activ pentru a suspenda filtrul ROI.
-Configurează excepțiile sau cozile, dacă ai nevoie. Folosește Desenează Excepție pentru obstacole și + Zonă de coadă pentru monitorizarea unei cozi.
-Ajustează detectorul camerei selectate. Pentru fotografii cu persoane apropiate și îndepărtate în același cadru, folosește Automat pentru fotografii sau Apropiere · Prioritate COCO-SSD. Verifică mesajul din panou pentru a vedea dacă se folosește estimarea geometrică. Sensibilitatea, dimensiunea în pixeli și contrastul se reglează separat pentru fiecare cameră.
-Verifică heatmap-ul. Activează Limite camere și ROI ca să vezi contururile pe harta globală. Reglează Rază numărare și Intensitate după nevoie.
+```
 
+## 4. Ghid Rapid de Utilizare pentru Operator
 
-
+1. **Alege sau adaugă camera.** Apasă **Adaugă Cameră**, apoi dă click pe locul unde este montată, direct pe Harta Main Festival. Pentru o cameră existentă, selectează-i tabul și apasă **Plasează camera** deasupra hărții.
+2. **Trasează acoperirea.** După plasarea unei camere noi, marchează minimum trei puncte pe conturul zonei vizibile și apasă **Salvează acoperirea**. Pentru a edita acest contur ulterior, selectează camera și apasă **Desenează acoperirea**.
+3. **Încarcă imaginea sau videoclipul.** Apasă **Upload Feed**. Aplicația proiectează automat colțurile cadrului în zona configurată pe hartă. Dacă sub buton apare un avertisment de codec, convertește videoclipul în MP4 (H.264) sau WebM și încarcă-l din nou. Pentru video, eticheta **analiză la … s** indică momentul la care au fost calculate punctele și numărătoarea afișate.
+4. **Delimitează mulțimea pe feed.** În **Zonă de interes (ROI) → Desenează limitele**, marchează cel puțin trei puncte pe conturul mulțimii și apasă **Salvează**. Folosește **Șterge limitele** pentru a elimina conturul sau debifează **Activ** pentru a suspenda filtrul ROI.
+5. **Configurează excepțiile sau cozile, dacă ai nevoie.** Folosește **Desenează Excepție** pentru obstacole și **+ Zonă de coadă** pentru monitorizarea unei cozi.
+6. **Ajustează detectorul camerei selectate.** Pentru fotografii cu persoane apropiate și îndepărtate în același cadru, folosește **Automat pentru fotografii** sau **Apropiere · Prioritate COCO-SSD**. Verifică mesajul din panou pentru a vedea dacă se folosește estimarea geometrică. Sensibilitatea, dimensiunea în pixeli și contrastul se reglează separat pentru fiecare cameră.
+7. **Verifică heatmap-ul.** Activează **Limite camere și ROI** ca să vezi contururile pe harta globală. Reglează **Rază numărare** și **Intensitate** după nevoie.
