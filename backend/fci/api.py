@@ -9,11 +9,12 @@ from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSock
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .detector import DetectorUnavailable, YoloDetector
+from .detector import DetectorUnavailable, YoloDetector, available_weights, weights_allowed
 from .geometry import CANVAS_H, CANVAS_W
 from .store import Camera, Settings, Store
 
-MAX_FRAME_BYTES = 15 * 1024 * 1024
+MAX_FRAME_BYTES = 25 * 1024 * 1024
+MAX_FRAME_SIDE = 3840
 
 
 class Detection(BaseModel):
@@ -56,8 +57,13 @@ def create_router(store: Store = None, detector=None, prefix=""):
     @r.get("/api/health")
     async def health():
         import importlib.util
-        return {"ok": True, "detector": "yolo", "weights": getattr(detector, "weights", None),
+        return {"ok": True, "detector": "yolo", "weights": getattr(detector, "weights", None), "available_weights": available_weights(),
                 "detector_installed": importlib.util.find_spec("ultralytics") is not None or not isinstance(detector, YoloDetector)}
+
+    @r.get("/api/detector/weights")
+    async def list_weights():
+        """Modelele YOLO care se pot alege per cameră (oficiale + fișierele din backend/models/)."""
+        return available_weights()
 
     @r.get("/api/settings")
     async def get_settings():
@@ -82,6 +88,8 @@ def create_router(store: Store = None, detector=None, prefix=""):
         """Creează sau actualizează o cameră. Reperele noi (align_pairs) declanșează calibrarea."""
         if cam.id != cam_id:
             raise HTTPException(400, "id-ul din URL diferă de cel din corp")
+        if not weights_allowed(cam.detector.weights):
+            raise HTTPException(400, f"Modelul {cam.detector.weights} nu este disponibil (pune fișierul în backend/models/)")
         new, solved = store.upsert_camera(cam)
         await broadcast()
         return {"camera": new, "align_solved": solved, "align_errors": store.align_errors(new)}
@@ -103,11 +111,16 @@ def create_router(store: Store = None, detector=None, prefix=""):
         img = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             raise HTTPException(400, "Cadrul nu este o imagine validă")
-        if img.shape[1] != CANVAS_W or img.shape[0] != CANVAS_H:
-            img = cv2.resize(img, (CANVAS_W, CANVAS_H))
+        # Cadrul rămâne la rezoluția trimisă (persoanele mici din mulțime au nevoie de pixeli);
+        # detectorul întoarce casetele în spațiul canvas 960x640.
+        if max(img.shape[:2]) > MAX_FRAME_SIDE:
+            k = MAX_FRAME_SIDE / max(img.shape[:2])
+            img = cv2.resize(img, (round(img.shape[1] * k), round(img.shape[0] * k)), interpolation=cv2.INTER_AREA)
+        roi = cam["video_include_polygon"] if cam["clip_to_video"] and len(cam["video_include_polygon"]) >= 3 else None
         t0 = time.perf_counter()
         try:
-            dets = await run_in_threadpool(detector.detect, img, cam["detector"]["model"], cam["detector"]["conf"])
+            res = await run_in_threadpool(detector.detect, img, cam["detector"], None, roi)
+            dets, stats = res if isinstance(res, tuple) else (res, None)
         except DetectorUnavailable as e:
             store.run(cam_id)["error"] = str(e)
             await broadcast()
@@ -115,10 +128,10 @@ def create_router(store: Store = None, detector=None, prefix=""):
         ms = round((time.perf_counter() - t0) * 1000, 1)
         if cam_id not in store.cameras:
             raise HTTPException(404, "Camera a fost ștearsă")
-        accepted = store.ingest(cam_id, dets, media_time, source_rev, cam["detector"]["model"], ms)
+        accepted = store.ingest(cam_id, dets, media_time, source_rev, cam["detector"]["model"], ms, stats)
         if accepted:
             await broadcast()
-        return {"accepted": accepted, "detections": len(dets), "inference_ms": ms}
+        return {"accepted": accepted, "detections": len(dets), "inference_ms": ms, "stats": stats}
 
     @r.post("/api/cameras/{cam_id}/detections")
     async def post_detections(cam_id: str, batch: DetectionBatch):

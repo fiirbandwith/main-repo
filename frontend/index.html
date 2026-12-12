@@ -513,21 +513,133 @@
           <!-- Parametri CV -->
           <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
             <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Detectorul camerei selectate (YOLO pe server)</h3>
-            <select id="select-model" aria-label="Model de detecție" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
-              <option value="auto" selected>Automat · cadru complet + decupaje 2×2</option>
-              <option value="single_pass">Cadru complet (rapid, persoane apropiate)</option>
-              <option value="sahi_3x3">SAHI 3×3 (mulțimi îndepărtate)</option>
-              <option value="sahi_4x4">SAHI 4×4 (mulțimi foarte dense, mai lent)</option>
-            </select>
-            <p id="camera-detector-status" class="text-[11px] text-slate-400"></p>
+            <p id="camera-detector-status" class="text-[11px] text-slate-400 whitespace-pre-line leading-snug"></p>
+
+            <!-- Presetări rapide -->
+            <div>
+              <p class="text-[11px] text-slate-400 mb-1">Presetări după scenă</p>
+              <div class="grid grid-cols-2 gap-1">
+                <button type="button" data-det-preset="close" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-200 leading-tight">Persoane apropiate</button>
+                <button type="button" data-det-preset="crowd" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-200 leading-tight">Mulțime medie</button>
+                <button type="button" data-det-preset="far" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-200 leading-tight">Mulțime îndepărtată (YOLO)</button>
+                <button type="button" data-det-preset="dense" class="px-1.5 py-1 rounded bg-fuchsia-700/60 hover:bg-fuchsia-600/70 border border-fuchsia-500/50 text-[10px] text-white leading-tight">Mulțime foarte densă (P2PNet + YOLO)</button>
+              </div>
+            </div>
+
+            <div class="p-2 rounded-lg bg-fuchsia-950/30 border border-fuchsia-800/40 space-y-2">
+              <label class="text-[11px] text-slate-300 block">Metodă
+                <select id="det-method" class="mt-0.5 w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white">
+                  <option value="yolo">Detector YOLO (casete pe persoane)</option>
+                  <option value="p2pnet">Numărare mulțime P2PNet (un punct pe cap)</option>
+                  <option value="combined">Combinat: YOLO + P2PNet, fără dubluri</option>
+                </select>
+              </label>
+              <div id="det-p2p-controls" class="space-y-2 hidden">
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-p2p-thr" class="text-slate-400">Prag P2PNet (mai mic = mai multe capete)</label><span id="val-p2p-thr" class="font-mono text-fuchsia-300">0.50</span></div>
+                  <input id="det-p2p-thr" type="range" min="0.2" max="0.9" step="0.01" value="0.5" class="w-full accent-fuchsia-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-p2p-scale" class="text-slate-400">Mărire zonă înainte de P2PNet</label><span id="val-p2p-scale" class="font-mono text-fuchsia-300">×1.0</span></div>
+                  <input id="det-p2p-scale" type="range" min="0.5" max="3" step="0.1" value="1" class="w-full accent-fuchsia-500" />
+                </div>
+                <p class="text-[10px] text-slate-500">P2PNet rulează în zona 🎯 Limite mulțime. Mărește doar dacă un cap are sub ~8 px în sursă; capetele prea mari se ratează.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[11px] text-slate-400">Model YOLO
+                <select id="det-weights" class="mt-0.5 w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white"></select>
+              </label>
+              <label class="text-[11px] text-slate-400">Rezoluție cadru trimis
+                <select id="det-capture" class="mt-0.5 w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white">
+                  <option value="canvas">960×640 (vechi)</option>
+                  <option value="1280">max 1280 px</option>
+                  <option value="1920">max 1920 px</option>
+                  <option value="2560">max 2560 px</option>
+                  <option value="native">Nativă (sursa)</option>
+                </select>
+              </label>
+            </div>
 
             <div>
               <div class="flex justify-between text-[11px]">
-                <label for="slider-conf" class="text-slate-400">Prag Încredere / Sensibilitate</label>
+                <label for="det-imgsz" class="text-slate-400">Rezoluție inferență YOLO (imgsz)</label>
+                <span id="val-imgsz" class="font-mono text-indigo-300 font-semibold">640</span>
+              </div>
+              <input id="det-imgsz" type="range" min="320" max="1920" step="32" value="640" class="w-full accent-indigo-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px]">
+                <label for="slider-conf" class="text-slate-400">Prag încredere (mai mic = mai multe persoane)</label>
                 <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.24</span>
               </div>
-              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.24" class="w-full accent-indigo-500" />
+              <input id="slider-conf" type="range" min="0.03" max="0.85" step="0.01" value="0.24" class="w-full accent-indigo-500" />
             </div>
+
+            <div class="pt-2 border-t border-slate-800 space-y-2">
+              <label class="text-[11px] text-slate-400 block">Decupaje (SAHI)
+                <select id="select-model" aria-label="Decupaje" class="mt-0.5 w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white">
+                  <option value="single_pass">Fără decupaje · doar trecerea completă</option>
+                  <option value="auto" selected>2×2</option>
+                  <option value="sahi_3x3">3×3</option>
+                  <option value="sahi_4x4">4×4</option>
+                  <option value="custom">Personalizat (coloane × rânduri)</option>
+                </select>
+              </label>
+              <div id="det-custom-grid" class="grid grid-cols-2 gap-2 hidden">
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-cols" class="text-slate-400">Coloane</label><span id="val-cols" class="font-mono text-indigo-300">3</span></div>
+                  <input id="det-cols" type="range" min="1" max="8" step="1" value="3" class="w-full accent-indigo-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-rows" class="text-slate-400">Rânduri</label><span id="val-rows" class="font-mono text-indigo-300">3</span></div>
+                  <input id="det-rows" type="range" min="1" max="8" step="1" value="3" class="w-full accent-indigo-500" />
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px]"><label for="det-overlap" class="text-slate-400">Suprapunere decupaje</label><span id="val-overlap" class="font-mono text-indigo-300">20%</span></div>
+                <input id="det-overlap" type="range" min="0" max="0.5" step="0.02" value="0.2" class="w-full accent-indigo-500" />
+              </div>
+              <label class="flex items-start gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                <input id="det-roi" type="checkbox" class="accent-indigo-500 mt-0.5" />
+                <span>Concentrează detecția pe limitele mulțimii (🎯 ROI) — aceeași grilă pe o zonă mai mică mărește persoanele</span>
+              </label>
+              <label class="flex items-start gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                <input id="det-full-pass" type="checkbox" checked class="accent-indigo-500 mt-0.5" />
+                <span>Trecere și pe toată regiunea (prinde persoanele mari, de lângă cameră)</span>
+              </label>
+            </div>
+
+            <details class="pt-2 border-t border-slate-800">
+              <summary class="text-[11px] font-semibold text-slate-300 cursor-pointer">Avansat: NMS, mărimea casetelor, TTA</summary>
+              <div class="space-y-2 mt-2">
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-iou" class="text-slate-400">NMS IoU (mai mare = păstrează persoanele lipite)</label><span id="val-iou" class="font-mono text-indigo-300">0.60</span></div>
+                  <input id="det-iou" type="range" min="0.3" max="0.9" step="0.01" value="0.6" class="w-full accent-indigo-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><label for="det-max-det" class="text-slate-400">Max. detecții per trecere</label><span id="val-max-det" class="font-mono text-indigo-300">1000</span></div>
+                  <input id="det-max-det" type="range" min="100" max="5000" step="100" value="1000" class="w-full accent-indigo-500" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <div class="flex justify-between text-[11px]"><label for="det-min-h" class="text-slate-400">Casetă min.</label><span id="val-min-h" class="font-mono text-indigo-300">0 px</span></div>
+                    <input id="det-min-h" type="range" min="0" max="120" step="1" value="0" class="w-full accent-indigo-500" />
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px]"><label for="det-max-h" class="text-slate-400">Casetă max.</label><span id="val-max-h" class="font-mono text-indigo-300">640 px</span></div>
+                    <input id="det-max-h" type="range" min="20" max="640" step="5" value="640" class="w-full accent-indigo-500" />
+                  </div>
+                </div>
+                <p class="text-[10px] text-slate-500">Înălțimea casetei în pixelii feed-ului (960×640). Min. elimină „persoane” false din zgomot; max. elimină obiectele mari.</p>
+                <label class="flex items-start gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                  <input id="det-augment" type="checkbox" class="accent-indigo-500 mt-0.5" />
+                  <span>TTA (augmentare la inferență) · ~3× mai lent</span>
+                </label>
+              </div>
+            </details>
 
             <div>
               <div class="flex justify-between text-[11px]">
@@ -539,7 +651,10 @@
 
             <div class="pt-1 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
-                <input id="chk-show-sahi-grid" type="checkbox" class="accent-indigo-500" /> Afișează Grid SAHI
+                <input id="chk-show-sahi-grid" type="checkbox" class="accent-indigo-500" /> Afișează decupajele
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <input id="chk-show-all-dets" type="checkbox" checked class="accent-slate-400" /> Arată și detecțiile excluse
               </label>
               <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
                 <input id="chk-compact-markers" type="checkbox" checked class="accent-emerald-500" /> Puncte Compacte (&gt;150)
@@ -1028,6 +1143,21 @@
     const CANVAS_H = 640;
     const FRAME_CORNERS = [[0, 0], [CANVAS_W, 0], [CANVAS_W, CANVAS_H], [0, CANVAS_H]];
     const DEFAULT_DEMO_CALIB = [[150, 150], [810, 150], [810, 560], [150, 560]];
+    // Setările detectorului (aceleași câmpuri ca `Detector` din backend/fci/store.py)
+    const DETECTOR_DEFAULTS = {
+      method: 'yolo', p2p_threshold: 0.5, p2p_scale: 1.0, p2p_max_side: 2560,
+      model: 'auto', conf: 0.25, weights: 'yolo11n.pt', imgsz: 640, iou: 0.6, max_det: 1000,
+      tile_cols: 3, tile_rows: 3, tile_overlap: 0.2, tile_region: 'full', full_pass: true,
+      min_box_h: 0, max_box_h: 640, augment: false, capture: '1920',
+    };
+    const DETECTOR_PRESETS = {
+      dense: { method: 'combined', p2p_threshold: 0.5, p2p_scale: 1.0, model: 'sahi_3x3', conf: 0.25, imgsz: 960, iou: 0.6,
+               tile_region: 'roi', full_pass: true, capture: '1920', min_box_h: 0 },
+      close: { method: 'yolo', model: 'single_pass', conf: 0.3, imgsz: 640, iou: 0.6, tile_region: 'full', full_pass: true, capture: '1280', min_box_h: 0 },
+      crowd: { method: 'yolo', model: 'sahi_3x3', conf: 0.2, imgsz: 960, iou: 0.65, tile_overlap: 0.2, tile_region: 'roi', full_pass: true, capture: '1920', min_box_h: 0 },
+      far: { method: 'yolo', model: 'custom', tile_cols: 4, tile_rows: 3, conf: 0.15, imgsz: 1280, iou: 0.7, max_det: 3000, tile_overlap: 0.25,
+             tile_region: 'roi', full_pass: true, capture: 'native', min_box_h: 0, weights: 'yolo11s.pt' },
+    };
     // Adresa backend-ului; implicit aceeași origine. Aplicația gazdă poate seta window.FCI_API_BASE.
     const API_BASE = (window.FCI_API_BASE || '').replace(/\/$/, '');
 
@@ -1121,7 +1251,9 @@
         location: c.location,
         accentColor: c.accent_color,
         enabled: c.enabled,
-        detectorSettings: { modelType: c.detector.model, confThresh: c.detector.conf },
+        detector: { ...DETECTOR_DEFAULTS, ...(c.detector || {}) },
+        detectorStats: null,
+        captureCanvas: document.createElement('canvas'),
         sourceMode: 'demo',
         sourceLabel: 'Simulare Demo',
         demoPreset: c.demo_preset,
@@ -1189,7 +1321,7 @@
         clip_to_video: cam.clipToVideo, video_include_polygon: cam.videoIncludePolygon,
         zones: cam.zones.map((z) => ({ zone_id: z.zone_id, polygon: z.polygon, map_center: z.map_center ?? null })),
         exclusion_zones: cam.exclusionZones,
-        detector: { model: cam.detectorSettings.modelType, conf: cam.detectorSettings.confThresh },
+        detector: { ...cam.detector },
         persp: cam.persp, align_pairs: cam.alignPairs, align_estimate_extra: cam.alignEstimateExtra,
       };
     }
@@ -1209,6 +1341,7 @@
     const state = {
       isPlaying: true,
       backendOnline: false,
+      availableWeights: [],
       uploadedMapImage: null,
       metersPerMapPixel: 0.307,
       lastTickTime: performance.now(),
@@ -1960,12 +2093,11 @@
           ? `${cam.lastValidPoints2D.length} valide / ${cam.lastClippedCount} excluse${sampleLabel}`
           : 'Plasează camera și desenează acoperirea ca detecțiile să apară pe hartă';
       document.getElementById('cc-map-header').textContent = `Editor Limite Hartă: ${cam.id}`;
-      const { modelType } = cam.detectorSettings;
       const detectorStatus = document.getElementById('camera-detector-status');
       if (!state.backendOnline) detectorStatus.textContent = '⚠️ Backend-ul nu răspunde. Detecțiile sunt oprite.';
       else if (cam.serverError) detectorStatus.textContent = `⚠️ ${cam.serverError}`;
-      else if (cam.sourceMode === 'demo') detectorStatus.textContent = 'Demo · casetele vin din simulare; serverul aplică filtrele și proiecția.';
-      else detectorStatus.textContent = `YOLO pe server${cam.lastInferenceMs !== null ? ` · ${Math.round(cam.lastInferenceMs)} ms / cadru` : ' · se analizează...'}`;
+      else if (cam.sourceMode === 'demo') detectorStatus.textContent = 'Demo · casetele vin din simulare; setările YOLO de mai jos se aplică la video/imagine.';
+      else detectorStatus.textContent = detectorStatusText(cam);
 
       // --- STÂNGA: FEED INPUT AL CAMEREI SELECTATE ---
       if (cam.sourceMode === 'video') {
@@ -2044,21 +2176,34 @@
         }
       }
 
-      // Opțional: Grid SAHI
-      const gN = { auto: 2, sahi_3x3: 3, sahi_4x4: 4 }[modelType];
-      if (document.getElementById('chk-show-sahi-grid').checked && gN && cam.sourceMode !== 'demo') {
-        vCtx.strokeStyle = 'rgba(99, 102, 241, 0.35)';
-        vCtx.lineWidth = 1;
-        for (let i = 1; i < gN; i++) {
-          vCtx.beginPath();
-          vCtx.moveTo((CANVAS_W / gN) * i, 0);
-          vCtx.lineTo((CANVAS_W / gN) * i, CANVAS_H);
-          vCtx.stroke();
-          vCtx.beginPath();
-          vCtx.moveTo(0, (CANVAS_H / gN) * i);
-          vCtx.lineTo(CANVAS_W, (CANVAS_H / gN) * i);
-          vCtx.stroke();
+      // Opțional: decupajele reale folosite de server la ultimul cadru
+      const st = cam.detectorStats;
+      if (document.getElementById('chk-show-sahi-grid').checked && st && cam.sourceMode !== 'demo') {
+        vCtx.save();
+        if (st.full_region) {
+          const [x1, y1, x2, y2] = st.full_region;
+          vCtx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+          vCtx.setLineDash([6, 4]);
+          vCtx.lineWidth = 1.5;
+          vCtx.strokeRect(x1 + 1, y1 + 1, x2 - x1 - 2, y2 - y1 - 2);
+          vCtx.setLineDash([]);
         }
+        if (st.p2p_region) {
+          const [x1, y1, x2, y2] = st.p2p_region;
+          vCtx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+          vCtx.setLineDash([2, 3]);
+          vCtx.lineWidth = 1.5;
+          vCtx.strokeRect(x1 + 2, y1 + 2, x2 - x1 - 4, y2 - y1 - 4);
+          vCtx.setLineDash([]);
+        }
+        (st.tiles || []).forEach(([x1, y1, x2, y2], i) => {
+          vCtx.fillStyle = i % 2 ? 'rgba(99, 102, 241, 0.06)' : 'rgba(129, 140, 248, 0.1)';
+          vCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+          vCtx.strokeStyle = 'rgba(129, 140, 248, 0.75)';
+          vCtx.lineWidth = 1;
+          vCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        });
+        vCtx.restore();
       }
 
       // Zone ROI pe feed-ul camerei
@@ -2148,12 +2293,38 @@
       const useCompact =
         document.getElementById('chk-compact-markers').checked && cam.lastRawTracks.length > 150;
 
+      const showAll = document.getElementById('chk-show-all-dets').checked;
       for (const tr of cam.lastRawTracks) {
-        if (!tr.is_valid_fov || tr.is_excluded_zone || tr.is_outside_video_section) continue;
+        if (!tr.is_valid_fov || tr.is_excluded_zone || tr.is_outside_video_section) {
+          // Detectate de YOLO, dar excluse de filtre (ROI, excepții, acoperire) sau camera nu e încă proiectată
+          if (!showAll || useCompact) continue;
+          const [x1, y1, x2, y2] = tr.bbox;
+          if (tr.kind === 'point') {
+            vCtx.strokeStyle = 'rgba(148, 163, 184, 0.8)';
+            vCtx.lineWidth = 1;
+            vCtx.beginPath();
+            vCtx.arc((x1 + x2) / 2, (y1 + y2) / 2, 2.2, 0, Math.PI * 2);
+            vCtx.stroke();
+            continue;
+          }
+          vCtx.strokeStyle = 'rgba(148, 163, 184, 0.75)';
+          vCtx.lineWidth = 1;
+          vCtx.setLineDash([3, 3]);
+          vCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+          vCtx.setLineDash([]);
+          continue;
+        }
 
         const [x1, y1, x2, y2] = tr.bbox;
         const [fx, fy] = tr.foot_point;
 
+        if (tr.kind === 'point') {
+          vCtx.fillStyle = '#e879f9';
+          vCtx.beginPath();
+          vCtx.arc(fx, fy, 2.4, 0, Math.PI * 2);
+          vCtx.fill();
+          continue;
+        }
         if (tr.is_pose_fallen) {
           vCtx.strokeStyle = '#ef4444';
           vCtx.lineWidth = 2.5;
@@ -2449,17 +2620,77 @@
     }
 
     function syncDetectorControls(cam) {
-      const { modelType, confThresh } = cam.detectorSettings;
-      document.getElementById('select-model').value = modelType;
-      document.getElementById('slider-conf').value = confThresh;
-      document.getElementById('val-conf').textContent = confThresh.toFixed(2);
+      const d = cam.detector;
+      const $ = (id) => document.getElementById(id);
+      const weightsSel = $('det-weights');
+      const names = (state.availableWeights.length ? state.availableWeights : [{ name: d.weights, label: d.weights }]);
+      const opts = names.some((w) => w.name === d.weights) ? names : [...names, { name: d.weights, label: d.weights }];
+      const html = opts.map((w) => `<option value="${escapeAttr(w.name)}">${escapeAttr(w.label || w.name)}</option>`).join('');
+      if (weightsSel.dataset.html !== html) { weightsSel.innerHTML = html; weightsSel.dataset.html = html; }
+      weightsSel.value = d.weights;
+      $('det-capture').value = d.capture;
+      $('det-imgsz').value = d.imgsz; $('val-imgsz').textContent = d.imgsz;
+      $('slider-conf').value = d.conf; $('val-conf').textContent = Number(d.conf).toFixed(2);
+      $('select-model').value = d.model;
+      $('det-custom-grid').classList.toggle('hidden', d.model !== 'custom');
+      $('det-cols').value = d.tile_cols; $('val-cols').textContent = d.tile_cols;
+      $('det-rows').value = d.tile_rows; $('val-rows').textContent = d.tile_rows;
+      $('det-overlap').value = d.tile_overlap; $('val-overlap').textContent = `${Math.round(d.tile_overlap * 100)}%`;
+      $('det-overlap').disabled = d.model === 'single_pass';
+      $('det-roi').checked = d.tile_region === 'roi';
+      $('det-full-pass').checked = d.full_pass;
+      $('det-full-pass').disabled = d.model === 'single_pass';
+      $('det-iou').value = d.iou; $('val-iou').textContent = Number(d.iou).toFixed(2);
+      $('det-max-det').value = d.max_det; $('val-max-det').textContent = d.max_det;
+      $('det-min-h').value = d.min_box_h; $('val-min-h').textContent = `${d.min_box_h} px`;
+      $('det-max-h').value = d.max_box_h; $('val-max-h').textContent = `${d.max_box_h} px`;
+      $('det-augment').checked = d.augment;
+      $('det-method').value = d.method;
+      $('det-p2p-controls').classList.toggle('hidden', d.method === 'yolo');
+      $('det-p2p-thr').value = d.p2p_threshold; $('val-p2p-thr').textContent = Number(d.p2p_threshold).toFixed(2);
+      $('det-p2p-scale').value = d.p2p_scale; $('val-p2p-scale').textContent = `×${Number(d.p2p_scale).toFixed(1)}`;
+    }
+
+    function escapeAttr(v) {
+      return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function detectorStatusText(cam) {
+      const st = cam.detectorStats;
+      if (cam.lastInferenceMs === null || !st) return 'YOLO pe server · se analizează...';
+      const p2pLine = st.p2p_points !== undefined
+        ? `P2PNet: ${st.p2p_points - st.p2p_dup} capete${st.p2p_dup ? ` (−${st.p2p_dup} dubluri cu YOLO)` : ''} · ${st.p2p_ms} ms · mărire ×${st.p2p_scale_eff}`
+        : null;
+      if (st.method === 'p2pnet') return `${st.input_size[0]}×${st.input_size[1]} · total ${Math.round(cam.lastInferenceMs)} ms\n${p2pLine}`;
+      const parts = [`${Math.round(cam.lastInferenceMs)} ms`, `${st.input_size[0]}×${st.input_size[1]} → ${st.weights} @${st.imgsz}`];
+      const found = [];
+      if (st.full_pass !== null) found.push(`${st.full_pass} trecere completă`);
+      if (st.tiles.length) found.push(`+${st.tile_new} din ${st.tiles.length} decupaje (zoom ×${st.tile_zoom})`);
+      if (st.size_filtered) found.push(`−${st.size_filtered} filtru mărime`);
+      let txt = `YOLO · ${parts.join(' · ')}\nDetectate: ${st.merged - st.size_filtered} (${found.join(', ')})`;
+      if (st.box_h_median !== null) txt += ` · înălțime casetă min/median ${st.box_h_min}/${st.box_h_median} px`;
+      if (p2pLine) txt += `\n${p2pLine}`;
+      // Indicii când persoanele sunt prea mici pentru rezoluția folosită
+      const zoom = st.tile_zoom || st.full_zoom || 1;
+      if (zoom < 0.9 && !p2pLine) txt += '\n💡 Cadrul e micșorat înainte de YOLO: crește imgsz sau numărul de decupaje.';
+      if (cam.detector.capture === 'canvas') txt += '\n💡 Cadrul trimis e doar 960×640: alege o rezoluție mai mare pentru mulțimi.';
+      return txt;
     }
 
     function updateSelectedDetectorSetting(setting, value) {
       const cam = getSelectedCamera();
-      if (cam.detectorSettings[setting] === value) return;
-      cam.detectorSettings[setting] = value;
+      const patch = typeof setting === 'object' ? setting : { [setting]: value };
+      if (Object.entries(patch).every(([k, v]) => cam.detector[k] === v)) return;
+      Object.assign(cam.detector, patch);
+      if (cam.detector.min_box_h > cam.detector.max_box_h) {
+        if ('min_box_h' in patch) cam.detector.max_box_h = cam.detector.min_box_h;
+        else cam.detector.min_box_h = cam.detector.max_box_h;
+      }
+      if (cam.detector.weights && state.availableWeights.length && !state.availableWeights.some((w) => w.name === cam.detector.weights)) {
+        cam.detector.weights = DETECTOR_DEFAULTS.weights;
+      }
       resetCameraDetections(cam);
+      cam.detectorStats = null;
       syncDetectorControls(cam);
     }
 
@@ -3083,12 +3314,48 @@
         pushCamera(cam);
       });
 
-      document.getElementById('select-model').addEventListener('change', (e) => {
-        updateSelectedDetectorSetting('modelType', e.target.value);
+      const detInputs = [
+        ['select-model', 'change', 'model', String], ['det-weights', 'change', 'weights', String],
+        ['det-capture', 'change', 'capture', String], ['det-imgsz', 'change', 'imgsz', Number],
+        ['slider-conf', 'change', 'conf', Number], ['det-cols', 'change', 'tile_cols', Number],
+        ['det-rows', 'change', 'tile_rows', Number], ['det-overlap', 'change', 'tile_overlap', Number],
+        ['det-iou', 'change', 'iou', Number], ['det-max-det', 'change', 'max_det', Number],
+        ['det-min-h', 'change', 'min_box_h', Number], ['det-max-h', 'change', 'max_box_h', Number],
+        ['det-method', 'change', 'method', String], ['det-p2p-thr', 'change', 'p2p_threshold', Number],
+        ['det-p2p-scale', 'change', 'p2p_scale', Number],
+      ];
+      for (const [id, ev, key, cast] of detInputs) {
+        const el = document.getElementById(id);
+        el.addEventListener(ev, () => updateSelectedDetectorSetting(key, cast(el.value)));
+        // Valoarea se vede în timp ce tragi; detecția se reface doar la eliberare.
+        if (el.type === 'range') {
+          el.addEventListener('input', () => {
+            const label = { 'det-imgsz': 'val-imgsz', 'slider-conf': 'val-conf', 'det-cols': 'val-cols', 'det-rows': 'val-rows',
+              'det-overlap': 'val-overlap', 'det-iou': 'val-iou', 'det-max-det': 'val-max-det', 'det-min-h': 'val-min-h', 'det-max-h': 'val-max-h',
+              'det-p2p-thr': 'val-p2p-thr', 'det-p2p-scale': 'val-p2p-scale' }[id];
+            const v = Number(el.value);
+            document.getElementById(label).textContent =
+              id === 'det-overlap' ? `${Math.round(v * 100)}%` : id.endsWith('-h') ? `${v} px` : id === 'det-p2p-scale' ? `×${v.toFixed(1)}`
+                : ['slider-conf', 'det-iou', 'det-p2p-thr'].includes(id) ? v.toFixed(2) : v;
+          });
+        }
+      }
+      document.getElementById('det-roi').addEventListener('change', (e) => {
+        const cam = getSelectedCamera();
+        updateSelectedDetectorSetting('tile_region', e.target.checked ? 'roi' : 'full');
+        if (e.target.checked && !(cam.videoIncludePolygon && cam.videoIncludePolygon.length >= 3)) {
+          cam.serverError = 'Desenează întâi limitele mulțimii (🎯 Limite mulțime); până atunci detecția rulează pe tot cadrul.';
+        }
       });
-      document.getElementById('slider-conf').addEventListener('input', (e) => {
-        updateSelectedDetectorSetting('confThresh', Number(e.target.value));
-      });
+      document.getElementById('det-full-pass').addEventListener('change', (e) => updateSelectedDetectorSetting('full_pass', e.target.checked));
+      document.getElementById('det-augment').addEventListener('change', (e) => updateSelectedDetectorSetting('augment', e.target.checked));
+      document.querySelectorAll('[data-det-preset]').forEach((b) => b.addEventListener('click', () => {
+        const preset = { ...DETECTOR_PRESETS[b.dataset.detPreset] };
+        if (preset.weights && state.availableWeights.length && !state.availableWeights.some((w) => w.name === preset.weights)) delete preset.weights;
+        const cam = getSelectedCamera();
+        if (preset.tile_region === 'roi' && !(cam.videoIncludePolygon && cam.videoIncludePolygon.length >= 3)) preset.tile_region = 'full';
+        updateSelectedDetectorSetting(preset);
+      }));
       document.getElementById('slider-density').addEventListener('input', (e) => {
         document.getElementById('val-density').textContent = parseFloat(e.target.value).toFixed(1);
       });
@@ -3182,7 +3449,24 @@
     }
 
     // ---- Trimiterea cadrelor: cel mult unul în curs per cameră, la cel puțin 650 ms ----
-    const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+
+    // Cadrul pentru detecție păstrează rezoluția și proporțiile sursei (limitat de setarea `capture`).
+    // Serverul întoarce casetele direct în spațiul 960×640 al feed-ului.
+    function captureFrame(cam, source, srcW, srcH) {
+      const cap = cam.detector.capture;
+      if (cap === 'canvas' || !srcW || !srcH) {
+        if (source !== cam.offscreenCanvas) cam.offscreenCanvas.getContext('2d').drawImage(source, 0, 0, CANVAS_W, CANVAS_H);
+        return cam.offscreenCanvas;
+      }
+      const limit = cap === 'native' ? 3840 : Number(cap);
+      const k = Math.min(1, limit / Math.max(srcW, srcH));
+      const w = Math.round(srcW * k), h = Math.round(srcH * k);
+      const c = cam.captureCanvas;
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      c.getContext('2d').drawImage(source, 0, 0, w, h);
+      return c;
+    }
 
     async function sendToServer(cam, request) {
       cam.inFlight = true;
@@ -3192,6 +3476,7 @@
           cam.lastInferenceMs = r.inference_ms;
           state.lastInferenceMs = r.inference_ms;
         }
+        if (r.stats && r.accepted) cam.detectorStats = r.stats;
         cam.serverError = null;
       } catch (e) {
         cam.serverError = e.status ? `Detecție eșuată (${e.status}): ${e.message.slice(0, 200)}` : null;
@@ -3215,17 +3500,20 @@
           if (cam.lastSendAt !== null && (!state.isPlaying || now - cam.lastSendAt < VIDEO_SAMPLE_INTERVAL_MS)) continue;
           const mediaTime = video.currentTime;
           cam.offscreenCanvas.getContext('2d').drawImage(video, 0, 0, CANVAS_W, CANVAS_H);
+          const frame = captureFrame(cam, video, video.videoWidth, video.videoHeight);
           cam.lastSendAt = now;
           cam.lastCapturedVideoTime = mediaTime;
           sendToServer(cam, async () => api(`${path}/frame?media_time=${mediaTime}&source_rev=${rev}`, {
-            method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: await toJpeg(cam.offscreenCanvas),
+            method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: await toJpeg(frame),
           }));
         } else if (cam.sourceMode === 'image' && cam.uploadedImage) {
           if (cam.sentRevision === rev) continue; // o imagine statică se analizează o singură dată
           cam.offscreenCanvas.getContext('2d').drawImage(cam.uploadedImage, 0, 0, CANVAS_W, CANVAS_H);
+          const img = cam.uploadedImage;
+          const frame = captureFrame(cam, img, img.naturalWidth, img.naturalHeight);
           cam.sentRevision = rev;
           sendToServer(cam, async () => api(`${path}/frame?source_rev=${rev}`, {
-            method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: await toJpeg(cam.offscreenCanvas),
+            method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: await toJpeg(frame),
           }));
         } else if (cam.sourceMode === 'demo') {
           if (cam.lastSendAt !== null && now - cam.lastSendAt < VIDEO_SAMPLE_INTERVAL_MS) continue;
@@ -3249,6 +3537,7 @@
         cam.lastRawTracks = res.tracks;
         cam.lastValidPoints2D = res.valid_points;
         cam.lastClippedCount = res.clipped;
+        if (res.detector_stats) cam.detectorStats = res.detector_stats;
         cam.lastAnalyzedVideoTime = cam.sourceMode === 'video' ? res.analyzed_media_time : null;
         if (res.error) cam.serverError = res.error;
       }
@@ -3312,6 +3601,11 @@
       document.getElementById('slider-density').value = settings.density_threshold;
       document.getElementById('val-density').textContent = settings.density_threshold.toFixed(1);
       sync.settingsSent = JSON.stringify(settings);
+      try {
+        state.availableWeights = await api('/api/detector/weights');
+      } catch {
+        state.availableWeights = [];
+      }
       state.cameras = cameras.map(buildCameraObject);
       state.selectedCameraId = state.cameras[0]?.id ?? null;
       state.nextCameraNumber = 1 + Math.max(0, ...state.cameras.map((c) => parseInt(c.id.replace(/\D/g, ''), 10) || 0));

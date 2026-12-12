@@ -24,8 +24,11 @@ def process_camera(cam, run, detections, dt, mpp):
         x1, y1, x2, y2 = det["bbox"]
         fx, fy = (x1 + x2) / 2, y2
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        point = det.get("kind") == "point"
+        if point:
+            fx, fy = cx, cy  # P2PNet marchează capul; din unghiurile înalte ale mulțimilor, piciorul e practic sub el
         tr = {"track_id": idx + 1, "bbox": [x1, y1, x2, y2], "foot_point": [fx, fy], "conf": det["score"],
-              "is_pose_fallen": is_fallen(det), "is_valid_fov": False, "is_excluded_zone": False, "is_outside_video_section": False}
+              "kind": "point" if point else "box", "is_pose_fallen": (not point) and is_fallen(det), "is_valid_fov": False, "is_excluded_zone": False, "is_outside_video_section": False}
         tracks.append(tr)
 
         if cam["clip_to_video"] and len(cam["video_include_polygon"]) >= 3 and not point_in_polygon((fx, fy), cam["video_include_polygon"]):

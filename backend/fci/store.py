@@ -26,8 +26,28 @@ class Exclusion(BaseModel):
 
 
 class Detector(BaseModel):
-    model: Literal["auto", "single_pass", "sahi_3x3", "sahi_4x4"] = "auto"
+    """Setările detecției pentru o cameră. Toate se reglează din pagina de calibrare."""
+    # Presetare de decupaje; "custom" folosește tile_cols x tile_rows.
+    # yolo: casete pe persoane; p2pnet: un punct pe fiecare cap (mulțimi dense); combined: ambele, fără dubluri
+    method: Literal["yolo", "p2pnet", "combined"] = "yolo"
+    p2p_threshold: float = Field(0.5, ge=0.05, le=0.95)            # scorul minim al unui punct P2PNet
+    p2p_scale: float = Field(1.0, ge=0.5, le=4.0)                  # mărirea zonei înainte de P2PNet (capete mici)
+    p2p_max_side: int = Field(2560, ge=512, le=6144)               # limita de viteză/memorie după mărire
+    model: Literal["auto", "single_pass", "sahi_3x3", "sahi_4x4", "custom"] = "auto"
     conf: float = Field(0.25, ge=0.01, le=0.99)
+    weights: str = Field("yolo11n.pt", pattern=r"^[\w.\-]{1,80}\.(pt|onnx|engine|torchscript)$")
+    imgsz: int = Field(640, ge=320, le=2560, multiple_of=32)       # rezoluția la care rulează YOLO (latura lungă)
+    iou: float = Field(0.6, ge=0.1, le=0.95)                       # NMS: mai mare păstrează persoanele lipite
+    max_det: int = Field(1000, ge=10, le=5000)                     # pe trecere / decupaj
+    tile_cols: int = Field(3, ge=1, le=8)
+    tile_rows: int = Field(3, ge=1, le=8)
+    tile_overlap: float = Field(0.2, ge=0.0, le=0.5)
+    tile_region: Literal["full", "roi"] = "full"                   # "roi": doar dreptunghiul limitelor mulțimii
+    full_pass: bool = True                                         # trecere și pe toată regiunea (persoane apropiate)
+    min_box_h: float = Field(0, ge=0, le=640)                      # înălțimea casetei în pixeli canvas (960x640)
+    max_box_h: float = Field(640, ge=1, le=640)
+    augment: bool = False                                          # TTA: mai lent, uneori prinde mai mult
+    capture: Literal["canvas", "1280", "1920", "2560", "native"] = "1920"  # rezoluția cadrului trimis de browser
 
 
 class Persp(BaseModel):
@@ -107,7 +127,7 @@ class Store:
     def __init__(self, path=None):
         self.path = Path(path or os.getenv("FCI_DATA_FILE", Path(__file__).resolve().parent.parent / "data" / "state.json"))
         self.cameras, self.settings = {}, Settings()
-        self.runs = {}  # id -> {dwell, raw, result, last_media_time, rev, analyzed_media_time, detector_mode, inference_ms, error}
+        self.runs = {}  # id -> {dwell, raw, result, last_media_time, rev, analyzed_media_time, detector_mode, inference_ms, detector_stats, error}
         self.frame_idx = 0
         self.telemetry = None
         if self.path.exists():
@@ -129,7 +149,8 @@ class Store:
 
     def run(self, cam_id):
         return self.runs.setdefault(cam_id, {"dwell": {}, "raw": None, "result": None, "last_media_time": None, "rev": -1,
-                                             "analyzed_media_time": None, "detector_mode": None, "inference_ms": None, "error": None})
+                                             "analyzed_media_time": None, "detector_mode": None, "inference_ms": None,
+                                             "detector_stats": None, "error": None})
 
     def upsert_camera(self, cam: Camera):
         new = cam.model_dump()
@@ -166,7 +187,7 @@ class Store:
             self.reprocess(cam_id, refresh=False)
         self.refresh()
 
-    def ingest(self, cam_id, detections, media_time=None, rev=0, detector_mode=None, inference_ms=None):
+    def ingest(self, cam_id, detections, media_time=None, rev=0, detector_mode=None, inference_ms=None, detector_stats=None):
         """Detecții noi pentru o cameră (coordonate canvas 960x640). Întoarce False dacă sunt dintr-o sursă veche."""
         run = self.run(cam_id)
         if rev < run["rev"]:
@@ -178,7 +199,7 @@ class Store:
             run["dwell"] = {}  # videoclipul a reluat de la început
         dt = media_time - prev if prev is not None and media_time is not None and media_time > prev else 0.0
         run.update(raw=detections, last_media_time=media_time, analyzed_media_time=media_time,
-                   detector_mode=detector_mode, inference_ms=inference_ms, error=None)
+                   detector_mode=detector_mode, inference_ms=inference_ms, detector_stats=detector_stats, error=None)
         process_camera(self.cameras[cam_id], run, detections, dt, self.settings.meters_per_map_pixel)
         self.refresh()
         return True
@@ -202,5 +223,6 @@ class Store:
             res = run["result"] or {"tracks": [], "valid_points": [], "clipped": 0}
             out[cam_id] = {"tracks": res["tracks"], "valid_count": len(res["valid_points"]), "clipped": res["clipped"],
                            "valid_points": res["valid_points"], "analyzed_media_time": run["analyzed_media_time"],
-                           "detector_mode": run["detector_mode"], "inference_ms": run["inference_ms"], "error": run["error"]}
+                           "detector_mode": run["detector_mode"], "inference_ms": run["inference_ms"],
+                           "detector_stats": run["detector_stats"], "error": run["error"]}
         return out
