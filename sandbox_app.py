@@ -4,7 +4,7 @@ import time
 import cv2
 import numpy as np
 import streamlit as st
-from calibrate import generate_placeholder_map
+from calibrate import IMAGE_EXTENSIONS, generate_placeholder_map
 from core_metrics import CrowdAnalyticsEngine
 from model_adapters import DETECTOR_REGISTRY, VLMAnomalyVerifier
 
@@ -19,22 +19,18 @@ def load_detector(model_label: str):
 def render_annotated_video(frame: np.ndarray, tracks, zones: list[dict], alerts: list[dict]) -> np.ndarray:
     vis = frame.copy()
 
-    # Deseneaza poligoanele ROI (#1 Cozi / #2 Tranzit)
     for z in zones:
         pts = np.array(z["video_polygon"], dtype=np.int32)
         cv2.polylines(vis, [pts], True, (255, 200, 0), 2)
         cv2.putText(vis, z["zone_id"], tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 200, 0), 2)
 
-    # Deseneaza persoanele detectate + punctul de contact cu solul
     for t in tracks:
         x1, y1, x2, y2 = map(int, t.bbox)
         color = (0, 0, 255) if t.is_pose_fallen else (0, 230, 118)
         cv2.rectangle(vis, (x1, y1), (x2, y2), color, 2)
         fx, fy = map(int, t.foot_point)
-        cv2.circle(vis, (fx, fy), 4, (255, 255, 0), -1)
-        cv2.putText(vis, f"#{t.track_id}", (x1, max(y1 - 6, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1)
+        cv2.circle(vis, (fx, fy), 3, (255, 255, 0), -1)
 
-    # Evidentiaza alertele critice de anomalie (#8)
     for a in alerts:
         if a["type"] == "ANOMALY" and "bbox" in a:
             ax1, ay1, ax2, ay2 = map(int, a["bbox"])
@@ -47,8 +43,8 @@ def render_annotated_video(frame: np.ndarray, tracks, zones: list[dict], alerts:
 def render_heatmap_on_map(
     map_bgr: np.ndarray,
     telemetry: dict,
-    radius: int = 35,
-    alpha: float = 0.55,
+    radius: int = 25,
+    alpha: float = 0.60,
 ) -> np.ndarray:
     h, w, _ = map_bgr.shape
     heat_acc = np.zeros((h, w), dtype=np.float32)
@@ -63,14 +59,12 @@ def render_heatmap_on_map(
         heat_norm = np.clip((heat_blur / np.max(heat_blur)) * 255, 0, 255).astype(np.uint8)
         heat_color = cv2.applyColorMap(heat_norm, cv2.COLORMAP_JET)
 
-        # Aplica overlay doar unde exista densitate > 0
-        mask = heat_norm > 15
+        mask = heat_norm > 12
         blended = map_bgr.copy()
         blended[mask] = cv2.addWeighted(map_bgr, 1.0 - alpha, heat_color, alpha, 0)[mask]
     else:
         blended = map_bgr.copy()
 
-    # Deseneaza badge-uri pentru cozi (#1)
     for q in telemetry["queues"]:
         cx, cy = map(int, q["map_center"])
         badge_color = (46, 204, 113) if q["status"] == "LOW" else ((0, 191, 255) if q["status"] == "MODERATE" else (0, 0, 255))
@@ -85,7 +79,6 @@ def render_heatmap_on_map(
             2,
         )
 
-    # Deseneaza pin-uri pentru alerte (#2/#8)
     for a in telemetry["alerts"]:
         ax, ay = int(a["x"]), int(a["y"])
         cv2.circle(blended, (ax, ay), 18, (0, 0, 255), 3)
@@ -97,15 +90,14 @@ def render_heatmap_on_map(
 def main():
     st.title("Festival Crowd Intelligence — AI / Machine Vision Sandbox")
 
-    # --- SIDEBAR: Selectie Modele & Parametri ---
     with st.sidebar:
         st.header("1. Fisiere Intrare")
-        video_path = st.text_input("Video Festival (.mp4)", value="festival_crowd.mp4")
+        source_path = st.text_input("Imagine (.png/.jpg) sau Video (.mp4)", value="festival_view.png")
         map_path = st.text_input("Harta Temporara 2D (.png)", value="festival_map.png")
         calib_path = st.text_input("Fisier Calibrare (.json)", value="calibration.json")
 
         st.header("2. Selectie Modele AI / CV")
-        selected_model = st.selectbox("Model Computer Vision", list(DETECTOR_REGISTRY.keys()), index=1)
+        selected_model = st.selectbox("Model Computer Vision", list(DETECTOR_REGISTRY.keys()), index=2)
         vlm_mode = st.selectbox(
             "Verificare Anomalii VLM (#8)",
             ["Mock VLM (Demo)", "Heuristic Only", "Gemini VLM (API)"],
@@ -113,24 +105,26 @@ def main():
         )
 
         st.header("3. Praguri & Performanta")
-        conf_thresh = st.slider("Confidence Threshold CV", 0.15, 0.85, 0.35, 0.05)
-        frame_step = st.slider("Proceseaza 1 din N cadre", 1, 15, 3, 1)
-        density_thresh = st.slider("Prag Alerta Densitate (pers/mp)", 1.5, 6.0, 3.5, 0.5)
-        heat_radius = st.slider("Raza Punct Heatmap (px)", 15, 80, 35, 5)
+        conf_thresh = st.slider("Confidence Threshold CV", 0.05, 0.85, 0.18, 0.03)
+        frame_step = st.slider("Proceseaza 1 din N cadre (doar video)", 1, 15, 3, 1)
+        density_thresh = st.slider("Prag Alerta Densitate (pers/mp)", 1.0, 6.0, 3.0, 0.5)
+        heat_radius = st.slider("Raza Punct Heatmap (px)", 10, 80, 25, 5)
 
         col_btn1, col_btn2 = st.columns(2)
-        run_stream = col_btn1.checkbox("Ruleaza Video", value=False)
-        step_once = col_btn2.button("Pas +1 Cadru")
+        run_stream = col_btn1.checkbox("Ruleaza Continuu", value=False)
+        col_btn2.button("Pas +1 Cadru")
 
     if not os.path.exists(map_path):
         generate_placeholder_map(map_path)
     map_bgr = cv2.imread(map_path)
 
-    if not os.path.exists(video_path):
-        st.error(f"Fisierul video '{video_path}' nu a fost gasit. Plaseaza un video stock in folder si reincearca.")
+    if not os.path.exists(source_path):
+        st.error(f"Fisierul '{source_path}' nu a fost gasit in folderul proiectului.")
         st.stop()
 
-    # Initializare stare sesiune
+    is_image = source_path.lower().endswith(IMAGE_EXTENSIONS)
+    static_frame = cv2.imread(source_path) if is_image else None
+
     if "frame_idx" not in st.session_state:
         st.session_state.frame_idx = 0
     if "engine" not in st.session_state or st.session_state.get("last_calib") != calib_path:
@@ -142,14 +136,13 @@ def main():
 
     if engine.is_fallback_calibration:
         st.warning(
-            "Rulezi fara calibrare omografica (`calibration.json` lipseste). "
-            "Ruleaza `python calibrate.py --video festival_crowd.mp4` pentru proiectie reala pe harta."
+            f"Rulezi fara calibrare omografica (`{calib_path}` lipseste). "
+            f"Ruleaza `python calibrate.py --source {source_path}` pentru proiectie reala pe harta."
         )
 
     detector = load_detector(selected_model)
     vlm_verifier = VLMAnomalyVerifier(mode=vlm_mode)
 
-    # --- ZONA DE AFISARE ---
     kpi_cols = st.columns(4)
     kpi_fps = kpi_cols[0].empty()
     kpi_people = kpi_cols[1].empty()
@@ -164,18 +157,20 @@ def main():
     alert_slot = st.empty()
     json_slot = st.empty()
 
-    cap = cv2.VideoCapture(video_path)
-    fps_video = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    cap = None if is_image else cv2.VideoCapture(source_path)
+    fps_video = 5.0 if is_image else (cap.get(cv2.CAP_PROP_FPS) or 25.0)
+    total_frames = 1 if is_image else int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
     def process_single_step():
-        if st.session_state.frame_idx >= total_frames:
-            st.session_state.frame_idx = 0
-
-        cap.set(cv2.CAP_PROP_POS_FRAMES, st.session_state.frame_idx)
-        ret, frame = cap.read()
-        if not ret:
-            return False
+        if is_image:
+            frame = static_frame.copy()
+        else:
+            if st.session_state.frame_idx >= total_frames:
+                st.session_state.frame_idx = 0
+            cap.set(cv2.CAP_PROP_POS_FRAMES, st.session_state.frame_idx)
+            ret, frame = cap.read()
+            if not ret:
+                return False
 
         t0 = time.perf_counter()
         tracks = detector.detect_and_track(frame, conf=conf_thresh)
@@ -191,7 +186,6 @@ def main():
             vlm_verifier=vlm_verifier,
         )
 
-        # Actualizare KPI-uri
         actual_fps = 1000.0 / max(infer_ms, 1.0)
         kpi_fps.metric("Viteza Inferenta CV", f"{actual_fps:.1f} FPS", f"{infer_ms:.1f} ms/cadru")
         kpi_people.metric("Persoane Detectate", telemetry["total_people"])
@@ -203,14 +197,13 @@ def main():
             q_summary = "Nicio zona definita"
         kpi_queues.metric("Timp Asteptare Baruri (#1)", q_summary)
 
-        # Actualizare vizualizari split-screen
         video_rgb = render_annotated_video(frame, tracks, engine.zones, telemetry["alerts"])
         map_rgb = render_heatmap_on_map(map_bgr, telemetry, radius=heat_radius)
 
-        video_slot.image(video_rgb, caption=f"Flux Video & Detecții ({selected_model})", use_container_width=True)
+        source_label = "Imagine Statică" if is_image else "Flux Video"
+        video_slot.image(video_rgb, caption=f"{source_label} & Detecții ({selected_model})", use_container_width=True)
         map_slot.image(map_rgb, caption="Harta 2D Temporara & Live Heatmap (#3)", use_container_width=True)
 
-        # Afisare alerte & contract JSON pentru etapa Leaflet
         if telemetry["alerts"]:
             alert_lines = "\n".join(
                 [f"- **[{a['severity']}] {a['type']}**: {a['message']} *(Acțiune: {a['recommended_action']})*" for a in telemetry["alerts"]]
@@ -220,7 +213,7 @@ def main():
             alert_slot.success("Flux normal — nicio imbulzeala critica sau anomalie detectata.")
 
         json_slot.code(json.dumps(telemetry, indent=2), language="json")
-        st.session_state.frame_idx += frame_step
+        st.session_state.frame_idx += (1 if is_image else frame_step)
         return True
 
     if run_stream:
@@ -228,11 +221,12 @@ def main():
             ok = process_single_step()
             if not ok:
                 break
-            time.sleep(0.02)
+            time.sleep(0.25 if is_image else 0.02)
     else:
         process_single_step()
 
-    cap.release()
+    if cap is not None:
+        cap.release()
 
 
 if __name__ == "__main__":
