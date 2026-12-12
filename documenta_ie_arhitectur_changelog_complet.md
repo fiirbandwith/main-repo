@@ -34,6 +34,41 @@ HTML
 
 festival_crowd_intelligence.md
 Document
+problema actuala este ca pe heatmap apare cu rosu zona unde este densitatea de oameni mai mare, dar noi vrem unde sunt cei mai multi oameni, nu daca sunt cativa oameni intr-o zona foarte mica
+Heatmap-ul colorează acum zonele după numărul de persoane detectate în jurul fiecărui punct. În test, un grup de 20 de persoane răspândite a apărut roșu, iar un grup de 5 persoane strânse a rămas albastru-cyan.
+
+Poți schimba mărimea zonei comparate din Rază numărare. Valoarea implicită este de 68 px pe hartă, iar roșul maxim cere cel puțin 12 detecții în zonă.
+
+
+festival_crowd_heatmap_fix.html
+HTML
+nu mai face heatmapul sa depinda de maximul de persoane detectate. creeaza un threshhold pentru camere ca sa creasca concentratia pe heatmap, nu in functie de cat de aglomerate sunt celalalte camere
+Fiecare cameră are acum propriul Prag roșu heatmap, reglabil din panoul camerei. Cu pragul setat la 12, zona ajunge la roșu maxim când camera detectează 12 persoane în raza de numărare. Poți mări pragul pentru camerele cu trafic mai intens.
+
+Am verificat că modificarea numărului de detecții într-o cameră nu schimbă culorile celeilalte în zonele distincte. Unde camerele se suprapun, harta afișează contribuția cea mai caldă, fără să adune detecțiile.
+
+
+festival_crowd_heatmap_fix.html
+HTML
+ok lasa ideea asta, revenim la versiunea anterioara
+Am restaurat versiunea anterioară. Heatmap-ul folosește din nou numărul de persoane detectate în raza de numărare, cu o scară comună pentru toate camerele.
+
+
+festival_crowd_heatmap_fix.html
+HTML
+fa setarile precum sensibilitatea si pixeli per persoana sa fie individuali pentru fiecare camera si updateaza si md ul
+Fiecare cameră are acum propriul model de detecție, prag de sensibilitate, dimensiune medie a persoanei în pixeli și contrast minim. Le reglezi din panoul Detectorul camerei selectate, iar valorile se păstrează în sesiunea curentă când schimbi tabul sau feedul.
+
+Am verificat că modificarea setărilor unei camere recalculează doar detecțiile ei.
+
+festival_crowd_intelligence.md
+ · documentația V7.4
+
+festival_crowd_heatmap_fix.html
+HTML
+
+festival_crowd_intelligence.md
+Document
 
 Outputs
 
@@ -57,7 +92,7 @@ festival_crowd_heatmap_fix.html
 
 festival_crowd_intelligence.md
 Festival Crowd Intelligence — Documentație Arhitecturală & Istoric Dezvoltare
-Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence (festival_crowd_heatmap_fix.html) — un sistem 100% web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V7.3).
+Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence (festival_crowd_heatmap_fix.html) — un sistem 100% web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V7.4).
 
 1. Scopul Sistemului & Modulele Operaționale Acoperite
 Platforma procesează fluxuri video (.mp4, .webm) și imagini aeriene/statice (.png, .jpg, .webp) direct în browser, acoperind următoarele funcționalități:
@@ -96,7 +131,7 @@ Alerte Automate la Detectarea Anomaliilor (#8):
 
 Marchează posibile posturi orizontale pe baza proporțiilor detecției și afișează incidentul declanșat manual în demo. Staționarea rămâne o estimare în telemetrie.
 
-2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V7.3)
+2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V7.4)
 Versiunea 1.0 — Arhitectura Python Decuplată & Sandbox Streamlit
 Structură modulară în 4 componente:
 
@@ -179,12 +214,17 @@ Adaugă Cameră selectează camera nouă și pornește configurarea pe harta pri
 Operatorul marchează cel puțin trei puncte pe conturul zonei vizibile și apasă Salvează acoperirea. Ultimul punct înapoi elimină ultimul punct adăugat. Anulează renunță la conturul nesalvat.
 Aplicația proiectează colțurile cadrului încărcat pe dreptunghiul care încadrează conturul. Cu filtrul de acoperire activ, detecțiile proiectate în afara poligonului sunt excluse din heatmap și telemetrie. O cameră nouă contribuie la harta globală după stabilirea poziției și a acoperirii.
 Pentru o cameră existentă, Plasează camera actualizează poziția marcajului, iar Desenează acoperirea actualizează atât conturul zonei vizibile, cât și proiecția detecțiilor. Conturul de pe hartă și ROI-ul trasat pe feed se aplică împreună când ambele filtre sunt active.
+Versiunea 7.4 — Detector configurabil pentru fiecare cameră
+În panoul Detectorul camerei selectate, operatorul poate alege modelul de detecție, pragul de încredere, dimensiunea medie a unei persoane în pixeli și contrastul minim. Dimensiunea și contrastul se aplică modurilor care folosesc detectorul geometric P2P-Blob.
+Fiecare cameră reține valorile sale în sesiunea curentă, inclusiv atunci când operatorul schimbă tabul sau feed-ul. O cameră nouă pornește cu modelul hibrid, pragul de încredere de 0,24, dimensiunea de 8 px și contrastul minim de 20.
+La modificarea parametrilor, aplicația recalculează detecțiile camerei respective. Rezultatele unei inferențe pornite cu setările vechi sunt ignorate. Pragul de alertă pentru densitate se aplică la nivelul festivalului.
+Heatmap-ul global colorează zonele în funcție de numărul de detecții proiectate în Rază numărare. Paleta folosește o scară comună pentru toate camerele, cu rază implicită de 68 px pe hartă.
 3. Arhitectura & Pipeline-ul Matematic Curent
 La fiecare cadru procesat, fiecare cameră activă execută următorul flux:
 
 Detecție Hibridă (processCameraFrame):
 
-Combină detectorul multi-scală P2P-Blob (izotropie pe 4 axe + gradient de perspectivă) cu inferența neuronală incrementală SAHI (COCO-SSD), fuzionate prin NMS spațial.
+Procesarea citește modelul și parametrii din setările camerei care furnizează cadrul. În modul hibrid, combină detectorul P2P-Blob (izotropie pe 4 axe și gradient de perspectivă) cu inferența neuronală incrementală SAHI (COCO-SSD), cu fuziune prin NMS spațial.
 
 Filtrarea zonei mulțimii (cam.videoIncludePolygon)
 
@@ -282,7 +322,7 @@ Verifică dacă $(X_{\text{map}}, Y_{\text{map}})$ aparține poligonului cam.fov
 
 Agregare Globală & Randare Heatmap (aggregateGlobalTelemetry & drawThermalHeatmap):
 
-Fuzionează toate camerele active într-un singur payload JSON (FrameTelemetry) și actualizează harta termică globală prin acumulare Float32 și convoluție Gaussiană separabilă.
+Agregă detecțiile proiectate ale camerelor active în telemetria globală. Heatmap-ul însumează detecțiile din jurul fiecărei celule, apoi netezește contururile printr-un filtru Gaussian separabil. Culorile folosesc maximul global al cadrului și o referință minimă de 12 detecții pentru capătul roșu al paletei.
 
 Exemplu de telemetrie globală
 Exemplul include un singur punct reprezentativ din lista de detecții.
@@ -346,7 +386,13 @@ Trasează acoperirea. După plasarea unei camere noi, marchează minimum trei pu
 Încarcă imaginea sau videoclipul. Apasă Upload Feed. Aplicația proiectează automat colțurile cadrului în zona configurată pe hartă.
 Delimitează mulțimea pe feed. În Zonă de interes (ROI) → Desenează limitele, marchează cel puțin trei puncte pe conturul mulțimii și apasă Salvează. Folosește Șterge limitele pentru a elimina conturul sau debifează Activ pentru a suspenda filtrul ROI.
 Configurează excepțiile sau cozile, dacă ai nevoie. Folosește Desenează Excepție pentru obstacole și + Zonă de coadă pentru monitorizarea unei cozi.
-Verifică heatmap-ul. Activează Limite camere și ROI ca să vezi contururile pe harta globală. Reglează Rază Heat și Intensitate după nevoie.
+Ajustează detectorul camerei selectate. Alege modelul și reglează sensibilitatea, dimensiunea în pixeli și contrastul după perspectiva camerei. Schimbă tabul pentru a configura altă cameră.
+Verifică heatmap-ul. Activează Limite camere și ROI ca să vezi contururile pe harta globală. Reglează Rază numărare și Intensitate după nevoie.
+
+
+
+
+
 
 
 
