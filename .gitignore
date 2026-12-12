@@ -1,0 +1,17 @@
+# Modele AI descarcate automat & fisiere video mari
+*.pt
+*.onnx
+*.mp4
+*.avi
+*.mov
+
+# Fisiere locale generate la rulare
+festival_map.png
+calibration.json
+.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
