@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "BEACH, PLEASE! Ops",
+    "slug": "beach-please-ops-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#161614",
+    "android": {
+      "package": "ro.beachplease.ops"
+    },
+    "ios": {
+      "bundleIdentifier": "ro.beachplease.ops"
+    }
+  }
+}

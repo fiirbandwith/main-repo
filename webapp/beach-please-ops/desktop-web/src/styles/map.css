@@ -1,0 +1,104 @@
+/* ==========================================================================
+   8. PAGINA DEDICATĂ HARTĂ INTERACTIVĂ (#harta)
+   ========================================================================== */
+.map-shell-card {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem 1.15rem;
+  background: rgba(13, 9, 20, 0.9);
+  border-bottom: 2px solid var(--border-secondary);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.map-toolbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--accent-secondary);
+  letter-spacing: 0.08em;
+}
+
+.map-coords {
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+/* Spațiu extins generos pentru harta interactivă (MapLibre) */
+.interactive-map-stage {
+  width: 100%;
+  min-height: clamp(460px, 68vh, 800px);
+  position: relative;
+  background: rgba(7, 5, 10, 0.48);
+}
+
+@media (min-width: 1024px) {
+  .interactive-map-stage {
+    min-height: clamp(560px, 72vh, 840px);
+  }
+}
+
+.interactive-map-stage .maplibregl-map,
+.interactive-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map-poi {
+  min-width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  color: #111;
+  border: 2px solid #fff;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.map-poi:hover,
+.map-poi:focus-visible {
+  filter: brightness(1.2);
+  box-shadow: 0 0 14px currentColor;
+}
+
+.map-popup .maplibregl-popup-content {
+  background: var(--surface-chrome);
+  color: var(--text-main);
+  border: 1px solid var(--border-secondary);
+  font-family: var(--font-body);
+  padding: 0.7rem 0.9rem;
+  max-width: 240px;
+}
+
+.map-popup .maplibregl-popup-tip {
+  border-top-color: var(--surface-chrome);
+  border-bottom-color: var(--surface-chrome);
+}
+
+.map-popup strong {
+  display: block;
+  font-family: var(--font-display);
+  color: var(--accent-secondary);
+  letter-spacing: 0.04em;
+}
+
+.map-popup span {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}

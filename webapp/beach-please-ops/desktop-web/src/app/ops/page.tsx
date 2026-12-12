@@ -1,0 +1,280 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { CmsToolbar } from "@/components/CmsToolbar";
+import { SidebarNav } from "@/components/SidebarNav";
+import { AiAlertWindow } from "@/components/windows/AiAlertWindow";
+import { CctvWindow } from "@/components/windows/CctvWindow";
+import { GhidWindow } from "@/components/windows/GhidWindow";
+import { HeatmapWindow } from "@/components/windows/HeatmapWindow";
+import { ProgramWindow } from "@/components/windows/ProgramWindow";
+import { RepereWindow } from "@/components/windows/RepereWindow";
+import { ZoneWindow } from "@/components/windows/ZoneWindow";
+import { opsApi } from "@/lib/api";
+import { useOpsSocket } from "@/lib/useOpsSocket";
+import {
+  AiCrowdAlert,
+  CameraDetectionResult,
+  CameraInfo,
+  FestivalCmsData,
+  HeatmapZone,
+  MainTabId,
+} from "@/types/festival";
+
+const FALLBACK_CMS: FestivalCmsData = {
+  highlights: [
+    { time: "17:30", text: "Deschiderea porților și warm-up pe nisip" },
+    { time: "20:45", text: "Apusul pe scena principală, chiar lângă mare" },
+    { time: "00:30", text: "Show-urile cap de afiș și artificii pe plajă" },
+  ],
+  schedule: [
+    {
+      time: "17:30",
+      title: "Deschiderea Porților & Warm-Up",
+      place: "Intrarea Nord",
+      category: "beach",
+      desc: "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip.",
+    },
+    {
+      time: "20:45",
+      title: "Apus la Malul Mării",
+      place: "Main Stage",
+      category: "main",
+      desc: "Cel mai fotografiat moment al serii: muzică live chiar când soarele coboară peste mare.",
+    },
+  ],
+  zones: [
+    {
+      code: "ZONA 01",
+      tag: "ENERGIE MAXIMĂ",
+      name: "Scena Principală",
+      desc: "Locul unde au loc concertele mari ale serii și show-urile de lumini.",
+      items: ["Scena principală cu ecrane LED gigant"],
+    },
+  ],
+  guideAnswers: {
+    intrare: "Intrarea principală este în zona de Nord din Costinești.",
+    bratara: "Îți poți încărca brățara la punctele Top-Up.",
+    plaja: "Accesul spre zona de plajă este deschis pe tot parcursul serii.",
+    transport: "După ora 01:00 circulă microbuze și trenuri suplimentare.",
+  },
+  defaultGuideAnswer: "Punctul Info de lângă intrarea principală este deschis non-stop.",
+};
+
+export default function OrganizerDashboardPage() {
+  const [activeTab, setActiveTab] = useState<MainTabId>("win-program");
+  const [cms, setCms] = useState<FestivalCmsData>(FALLBACK_CMS);
+  const [heatmapZones, setHeatmapZones] = useState<HeatmapZone[]>([]);
+  const [cameras, setCameras] = useState<CameraInfo[]>([]);
+  const [aiAlert, setAiAlert] = useState<AiCrowdAlert | null>(null);
+  const [latestDetection, setLatestDetection] = useState<CameraDetectionResult | null>(null);
+  const [statusText, setStatusText] = useState("Modificările sunt pregătite pentru publicare.");
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3800);
+  }, []);
+
+  useEffect(() => {
+    Promise.all([
+      opsApi.getCms(),
+      opsApi.getHeatmap(),
+      opsApi.getCameras(),
+      opsApi.getAiAlert(),
+    ])
+      .then(([cmsData, zonesData, camsData, alertData]) => {
+        setCms(cmsData);
+        setHeatmapZones(zonesData);
+        setCameras(camsData);
+        setAiAlert(alertData);
+      })
+      .catch(() => {
+        setStatusText("Mod offline local (pornește backend-ul FastAPI pe portul 8000).");
+      });
+  }, []);
+
+  const { connected } = useOpsSocket({
+    onInitialState: (state) => {
+      setCms(state.cms);
+      setHeatmapZones(state.heatmap);
+      setCameras(state.cameras);
+      setAiAlert(state.aiAlert);
+    },
+    onCmsUpdated: (updatedCms) => {
+      setCms(updatedCms);
+    },
+    onHeatmapUpdated: (updatedZones) => {
+      setHeatmapZones(updatedZones);
+    },
+    onCctvDetection: (det) => {
+      setLatestDetection(det);
+    },
+    onAiAlertUpdated: (alert) => {
+      setAiAlert(alert);
+    },
+  });
+
+  const handleSavePublic = async () => {
+    try {
+      const saved = await opsApi.saveCms(cms);
+      setCms(saved);
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const msg = `Salvat și publicat la ora ${hh}:${mm} ✓`;
+      setStatusText(msg);
+      showToast(msg);
+    } catch {
+      showToast("Eroare la conectarea cu FastAPI backend.");
+    }
+  };
+
+  const handleCopyBackup = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(cms, null, 2));
+      showToast("Backup JSON copiat în clipboard ✓");
+    } catch {
+      showToast("Nu s-au putut copia datele.");
+    }
+  };
+
+  const handleResetDefault = async () => {
+    try {
+      const resetData = await opsApi.resetCms();
+      setCms(resetData);
+      setStatusText("Datele au revenit la varianta inițială.");
+      showToast("Datele au revenit la varianta inițială.");
+    } catch {
+      showToast("Nu s-a putut reseta starea.");
+    }
+  };
+
+  const handleApplyPreset = async (preset: "concert" | "apus" | "pauza") => {
+    try {
+      const updated = await opsApi.applyPreset(preset);
+      setHeatmapZones(updated);
+    } catch {
+      showToast("Backend indisponibil pentru preset heatmap.");
+    }
+  };
+
+  const handleUpdateZoneDensity = async (zoneId: string, density: number) => {
+    setHeatmapZones((prev) =>
+      prev.map((z) => (z.id === zoneId ? { ...z, density } : z))
+    );
+    try {
+      const updated = await opsApi.updateHeatmap({ [zoneId]: density }, "desktop-slider");
+      setHeatmapZones(updated);
+    } catch {
+      // Ignorăm eroarea tranzitorie la drag rapid
+    }
+  };
+
+  const handleSyncVisionToHeatmap = async (zoneId: string, density: number) => {
+    await handleUpdateZoneDensity(zoneId, density);
+    showToast(`Densitatea din YOLO (${density}%) a fost sincronizată pe hartă ✓`);
+  };
+
+  const handleReanalyzeAi = async () => {
+    try {
+      const freshAlert = await opsApi.triggerAiAnalyze();
+      setAiAlert(freshAlert);
+      showToast("Analiza AI a fost actualizată ✓");
+    } catch {
+      showToast("Nu s-a putut contacta modulul AI.");
+    }
+  };
+
+  const isCmsWindow =
+    activeTab === "win-program" ||
+    activeTab === "win-repere" ||
+    activeTab === "win-zone" ||
+    activeTab === "win-ghid";
+
+  return (
+    <div className="ops-shell">
+      <SidebarNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onSavePublic={handleSavePublic}
+        wsConnected={connected}
+      />
+
+      <main className="ops-main">
+        {isCmsWindow && (
+          <CmsToolbar
+            statusText={statusText}
+            onCopyBackup={handleCopyBackup}
+            onConfirmReset={handleResetDefault}
+          />
+        )}
+
+        {activeTab === "win-program" && (
+          <ProgramWindow
+            schedule={cms.schedule}
+            onChange={(schedule) => setCms({ ...cms, schedule })}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === "win-repere" && (
+          <RepereWindow
+            highlights={cms.highlights}
+            onChange={(highlights) => setCms({ ...cms, highlights })}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === "win-zone" && (
+          <ZoneWindow
+            zones={cms.zones}
+            onChange={(zones) => setCms({ ...cms, zones })}
+          />
+        )}
+
+        {activeTab === "win-ghid" && (
+          <GhidWindow
+            guideAnswers={cms.guideAnswers}
+            defaultGuideAnswer={cms.defaultGuideAnswer}
+            onChangeAnswer={(key, val) =>
+              setCms({
+                ...cms,
+                guideAnswers: { ...cms.guideAnswers, [key]: val },
+              })
+            }
+            onChangeDefault={(defaultGuideAnswer) =>
+              setCms({ ...cms, defaultGuideAnswer })
+            }
+          />
+        )}
+
+        {activeTab === "win-cctv" && (
+          <CctvWindow
+            cameras={cameras}
+            latestDetection={latestDetection}
+            onApplyDensityFromVision={handleSyncVisionToHeatmap}
+          />
+        )}
+
+        {activeTab === "win-ai" && (
+          <AiAlertWindow alert={aiAlert} onReanalyze={handleReanalyzeAi} />
+        )}
+
+        {activeTab === "win-harta" && (
+          <HeatmapWindow
+            zones={heatmapZones}
+            onApplyPreset={handleApplyPreset}
+            onUpdateZoneDensity={handleUpdateZoneDensity}
+          />
+        )}
+      </main>
+
+      {toastMsg && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
+    </div>
+  );
+}

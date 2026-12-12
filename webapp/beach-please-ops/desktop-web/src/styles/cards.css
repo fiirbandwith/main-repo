@@ -1,0 +1,113 @@
+/* ==========================================================================
+   6. CARDURI, TIPOGRAFIE & BUTOANE
+   ========================================================================== */
+/* --- LIQUID GLASS: contur cu rim luminos (specular), refracție și strălucire moale --- */
+.card {
+  --rim-a: rgba(241, 42, 255, 0.55);
+  --rim-b: rgba(86, 255, 80, 0.38);
+  --glow: rgba(241, 42, 255, 0.22);
+  position: relative;
+  isolation: isolate;
+  background: var(--surface-card);
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    inset -1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 26px rgba(255, 255, 255, 0.05),
+    0 0 28px var(--glow),
+    0 12px 32px rgba(0, 0, 0, 0.4);
+  padding: 1.5rem;
+}
+
+/* Inelul de sticlă: gradient cu reflexii puternice la colțuri, estompat pe laterale */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    var(--rim-a) 20%,
+    rgba(255, 255, 255, 0.07) 46%,
+    rgba(255, 255, 255, 0.07) 58%,
+    var(--rim-b) 80%,
+    rgba(255, 255, 255, 0.65) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* Strălucire speculară subtilă în colțul de sus-stânga */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(120% 70% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%);
+}
+
+.card-primary {
+  --rim-a: rgba(241, 42, 255, 0.85);
+  --rim-b: rgba(241, 42, 255, 0.45);
+  --glow: rgba(241, 42, 255, 0.28);
+}
+
+.card-secondary {
+  --rim-a: rgba(86, 255, 80, 0.8);
+  --rim-b: rgba(86, 255, 80, 0.42);
+  --glow: rgba(86, 255, 80, 0.2);
+  background: var(--surface-elevated);
+}
+
+/* Pe Mobil & Tabletă (< 1024px): cadrane ușor transparente pentru a lăsa vizibil apusul & Sun Grid-ul */
+@media (max-width: 1023px) {
+  .card {
+    background: rgba(18, 13, 26, 0.66);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .card-secondary {
+    background: rgba(25, 18, 36, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+}
+
+.card-note {
+  --rim-a: rgba(86, 255, 80, 0.55);
+  --rim-b: rgba(0, 150, 0, 0.6);
+  --glow: rgba(0, 97, 0, 0.3);
+}
+
+.card-note strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  color: var(--accent-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.card-note p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--accent-secondary);
+  display: inline-block;
+  box-shadow: 0 0 8px var(--accent-secondary);
+}
+

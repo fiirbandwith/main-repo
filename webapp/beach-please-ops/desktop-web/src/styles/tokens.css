@@ -1,0 +1,32 @@
+/* ==========================================================================
+   1. DESIGN TOKENS & VARIABILE GLOBALE
+   ========================================================================== */
+:root {
+  --bg-deep: #07050a;
+  --surface-card: rgba(18, 13, 26, 0.84);
+  --surface-elevated: rgba(25, 18, 36, 0.88);
+  --surface-chrome: rgba(13, 9, 20, 0.94);
+
+  --accent-primary: #f12aff;      /* Electric Fuchsia */
+  --accent-secondary: #56ff50;    /* Acid Lime */
+  --accent-tertiary: #006100;     /* Deep Jungle Green */
+
+  --text-main: #f7f4fb;
+  --text-muted: #c2b6d1;
+  --text-on-accent: #07050a;
+
+  --border-subtle: rgba(255, 255, 255, 0.16);
+  --border-primary: #f12aff;
+  --border-secondary: #56ff50;
+  --shadow-offset: 4px 4px 0px;
+
+  --font-display: "Chakra Petch", sans-serif;
+  --font-body: "Space Grotesk", sans-serif;
+
+  --sidebar-width: 260px;
+  --mobile-header-height: 58px;
+  --bottom-bar-height: 64px;
+  --container-max: 1040px;
+  --map-container-max: 1360px;
+}
+

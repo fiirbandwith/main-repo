@@ -1,0 +1,263 @@
+# Festival Live DJ Booth Lyrics & Translation Service — Architecture & Implementation Plan
+
+## 1. Executive Summary
+This document defines the architecture, API contracts, local AI hardware mapping, and implementation plan for a standalone **Live DJ Booth Lyrics & Translation Microservice** (`booth-translator-service`). 
+
+Designed for a festival hackathon, the service simulates a live DJ booth audio feed using `.wav` or `.mp3` files, isolates vocals in real time, identifies the playing track and artist, transcribes lyrics, and translates them into **English (`en`)** and **Romanian (`ro`)**. It ships with a lightweight temporary UI for immediate testing while exposing a clean, documented REST + WebSocket contract so AI coding agents can seamlessly integrate it into the main festival web application.
+
+---
+
+## 2. Local AI Stack Mapping (`C:\AI_Portable`)
+
+The backend runs 100% locally on Windows CUDA hardware using the existing assets in `C:\AI_Portable`.
+
+### Hardware & VRAM Allocation Strategy
+To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-to-text, and LLM inference simultaneously on a single GPU, we pair a fast quantized 2B–3B LLM with `faster-whisper` and ONNX vocal separation.
+
+| Pipeline Stage | Local Asset (`C:\AI_Portable`) | Runtime / Python Library | Est. VRAM | Target Latency |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. DJ Stream Simulation** | Uploaded `.wav` / `.mp3` files | `soundfile` / `pydub` / `ffmpeg` | 0 MB | Real-time (1.0x) |
+| **2. Song & Artist ID** | Raw mixed audio (12s snippet) | `shazamio` + `mutagen` (ID3 fallback) | 0 MB | ~1.2 s (once/track) |
+| **3. Vocal Isolation** | `models\UVR-MDX-NET-Voc_FT.onnx` | `audio-separator` (`onnxruntime-gpu`) | ~1.2 GB | ~0.6 s / 6s chunk |
+| **4. Speech-to-Text** | `models\models\whisper-base-en\` | `faster-whisper` (`float16` CUDA) | ~0.5 GB | ~0.3 s / 6s chunk |
+| **5. Lyric Cleanup & EN/RO MT** | `models\gemma-4-E2B-it-Q4_K_M.gguf` *(or `Hy-MT3-1.8B-Q4_K_M.gguf`)* | `engine\llama-server.exe` (`--port 8080`) | ~2.2–3.4 GB | ~0.25 s / line |
+| **6. Offline Translation Fallback** | `models\en_ro.argosmodel` | `argostranslate` (CPU) | 0 MB | ~0.05 s / line |
+
+### Critical Asset Notes
+1. **`whisper-base-en` Format:** `C:\AI_Portable\models\models\whisper-base-en\` already contains CTranslate2 weights (`model.bin`, `tokenizer.json`, `vocabulary.txt`). Load it directly via `faster_whisper.WhisperModel(r"C:\AI_Portable\models\models\whisper-base-en", device="cuda", compute_type="float16", local_files_only=True)`.
+2. **Recommended `llama-server.exe` Launch Command:**
+   ```bat
+   C:\AI_Portable\engine\llama-server.exe ^
+     -m C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf ^
+     --n-gpu-layers 99 -c 8192 --port 8080 --parallel 2
+   ```
+
+---
+
+## 3. Real-Time Streaming Architecture
+
+```text
+[DJ Booth Simulator (.wav/.mp3)]
+       │  (Streams 44.1kHz stereo PCM at 1.0x speed)
+       ▼
+┌──────────────────────────────┐
+│    In-Memory Ring Buffer     │
+└──────┬───────────────────────┘
+       │
+       ├────────────────────────► [TrackIdentifierWorker (Async)]
+       │                           • Captures first 12s of raw mix
+       │                           • Queries shazamio -> fallback to mutagen tags
+       │                           • Emits `track_detected` WS event
+       │
+       ▼ (6.0s sliding window, 1.5s overlap, every 4.5s)
+[VocalSeparatorWorker] ──► UVR-MDX-NET-Voc_FT.onnx (strips kick/bass)
+       │
+       ▼ (Resampled to 16kHz mono)
+[TranscriberWorker]    ──► faster-whisper (vad_filter=True)
+       │                   • If no speech detected -> emits `stage_status: instrumental`
+       ▼
+[TranslatorWorker]     ──► llama-server.exe (POST localhost:8080/v1/chat/completions)
+       │                   • Uses track title/artist + prev 2 lines for context
+       │                   • Outputs structured JSON: {"en": "...", "ro": "..."}
+       │                   • Deduplicates 1.5s overlap window
+       ▼
+[WebSocket Broadcast Hub] ──► ws://localhost:8090/ws/v1/live-lyrics?stage_id=main-stage
+```
+
+---
+
+## 4. Repository Structure
+
+```text
+festival-live-lyrics/
+├── backend/                          # Standalone FastAPI microservice
+│   ├── app/
+│   │   ├── main.py                   # App entrypoint, CORS, startup/shutdown hooks
+│   │   ├── config.py                 # C:\AI_Portable paths, ports, chunk settings
+│   │   ├── schemas.py                # Pydantic v2 REST & WebSocket payload models
+│   │   ├── api/
+│   │   │   ├── routes_booth.py       # POST /simulate, POST /stop, GET /state
+│   │   │   └── ws_lyrics.py          # WS /ws/v1/live-lyrics connection manager
+│   │   └── services/
+│   │       ├── booth_simulator.py    # 1.0x real-time PCM streamer & sliding window
+│   │       ├── song_identifier.py    # shazamio + mutagen fallback
+│   │       ├── vocal_separator.py    # UVR-MDX-NET-Voc_FT.onnx wrapper
+│   │       ├── transcriber.py        # faster-whisper wrapper
+│   │       └── translator.py         # OpenAI-compatible llama-server client + Argos
+│   ├── requirements.txt
+│   └── start_all.bat                 # Launches llama-server (8080) + FastAPI (8090)
+├── temp-ui/                          # Disposable single-page hackathon UI
+│   ├── index.html                    # DJ Booth Simulator + Live Attendee Preview
+│   └── app.js                        # Fetch + WebSocket client
+└── docs/                             # Integration docs for main festival webapp
+    ├── ARCHITECTURE_AND_PLAN.md      # This file
+    ├── AGENTS.md                     # Instructions for AI coding agents
+    └── openapi.json                  # Exported FastAPI OpenAPI schema
+```
+
+---
+
+## 5. Canonical API & WebSocket Specification
+
+Base HTTP URL: `http://localhost:8090`  
+Base WebSocket URL: `ws://localhost:8090`
+
+### 5.1 REST Endpoints
+
+#### `POST /api/v1/booth/simulate`
+Uploads a `.wav` or `.mp3` file and starts streaming it at `playback_speed` as if coming live from the DJ booth mixer.
+- **Content-Type:** `multipart/form-data`
+- **Form Fields:**
+  - `file`: Audio file (`.wav` or `.mp3`, required)
+  - `stage_id`: String (default: `"main-stage"`)
+  - `playback_speed`: Float (default: `1.0`; set `2.0` for fast hackathon demos)
+- **Response (`200 OK`):**
+  ```json
+  {
+    "status": "streaming",
+    "stage_id": "main-stage",
+    "filename": "avicii_levels.mp3",
+    "duration_sec": 198.4,
+    "playback_speed": 1.0
+  }
+  ```
+
+#### `POST /api/v1/booth/stop`
+Stops active playback simulation for a stage and flushes buffers.
+- **Body (`application/json`):** `{"stage_id": "main-stage"}`
+- **Response (`200 OK`):** `{"status": "stopped", "stage_id": "main-stage"}`
+
+#### `GET /api/v1/booth/state?stage_id=main-stage`
+Hydrates initial UI state when a festival attendee opens the live lyrics page mid-song.
+- **Response (`200 OK`):**
+  ```json
+  {
+    "stage_id": "main-stage",
+    "is_playing": true,
+    "current_track": {
+      "track_id": "shz_9841231",
+      "title": "Levels",
+      "artist": "Avicii",
+      "cover_art_url": "https://...",
+      "source": "shazamio",
+      "confidence": 0.96
+    },
+    "recent_segments": [
+      {
+        "segment_id": "seg_0014",
+        "track_id": "shz_9841231",
+        "start_sec": 42.0,
+        "end_sec": 48.0,
+        "detected_language": "en",
+        "raw_transcript": "oh sometimes i get a good feeling",
+        "translations": {
+          "en": "Oh, sometimes I get a good feeling",
+          "ro": "Oh, uneori am un sentiment bun"
+        },
+        "latency_ms": 1140
+      }
+    ],
+    "health": {
+      "llama_server": "ok",
+      "whisper": "ok",
+      "uvr": "ok"
+    }
+  }
+  ```
+
+### 5.2 WebSocket Stream (`WS /ws/v1/live-lyrics?stage_id=main-stage`)
+
+All server-to-client messages follow a strict discriminated union envelope keyed by `"type"`.
+
+#### Event 1: `track_detected`
+```json
+{
+  "type": "track_detected",
+  "stage_id": "main-stage",
+  "timestamp_ms": 1797173040000,
+  "payload": {
+    "track_id": "shz_9841231",
+    "title": "Levels",
+    "artist": "Avicii",
+    "cover_art_url": "https://...",
+    "source": "shazamio",
+    "confidence": 0.96
+  }
+}
+```
+
+#### Event 2: `lyric_segment`
+```json
+{
+  "type": "lyric_segment",
+  "stage_id": "main-stage",
+  "timestamp_ms": 1797173046200,
+  "payload": {
+    "segment_id": "seg_0014",
+    "track_id": "shz_9841231",
+    "start_sec": 42.0,
+    "end_sec": 48.0,
+    "detected_language": "en",
+    "raw_transcript": "oh sometimes i get a good feeling",
+    "translations": {
+      "en": "Oh, sometimes I get a good feeling",
+      "ro": "Oh, uneori am un sentiment bun"
+    },
+    "latency_ms": 1140
+  }
+}
+```
+
+#### Event 3: `stage_status`
+```json
+{
+  "type": "stage_status",
+  "stage_id": "main-stage",
+  "timestamp_ms": 1797173052000,
+  "payload": {
+    "state": "instrumental",
+    "message": "Instrumental break / DJ drop"
+  }
+}
+```
+
+---
+
+## 6. LLM Translation Prompt & JSON Schema (`translator.py`)
+
+When `TranslatorWorker` calls `http://localhost:8080/v1/chat/completions`, use the following system prompt and JSON mode to guarantee deterministic, low-latency bilingual output:
+
+- **System Prompt:**
+  > You are a real-time festival lyric transcriber and translator. You receive noisy speech-to-text output from live music vocals along with the detected song title and artist.
+  > 1. Clean up obvious phonetic transcription errors using the song context, without inventing new verses.
+  > 2. Output natural, singable English (`en`) and Romanian (`ro`) translations.
+  > 3. Respond ONLY with valid JSON: `{"en": "...", "ro": "..."}`.
+
+---
+
+## 7. Temporary Hackathon UI (`temp-ui/`)
+
+Served directly by FastAPI at `GET /` with zero frontend build step:
+- **Left Column — DJ Booth Control:** File dropzone (`.wav`, `.mp3`), stage dropdown (`Main Stage`, `Techno Tent`), playback speed selector (`1.0x Real-Time`, `2.0x Fast Demo`), Stop button, and live stage latency telemetry (`UVR ms`, `Whisper ms`, `LLM ms`).
+- **Right Column — Festival Attendee Live Screen:** Mobile viewport card showing **Now Playing** (album art, song title, artist, detection badge), language display switch (`Bilingual EN + RO`, `Romanian Only`, `English Only`), and an auto-scrolling lyric teleprompter.
+
+---
+
+## 8. Agent Integration Guide (`docs/AGENTS.md`)
+
+Include the following rules in `docs/AGENTS.md` so AI coding agents can integrate this service into the main festival webapp cleanly:
+
+1. **Decoupled Service Boundary:** Never bundle Python audio/ML dependencies into the main festival webapp. Interact strictly via `NEXT_PUBLIC_LYRICS_API_URL` (`http://localhost:8090`) and `NEXT_PUBLIC_LYRICS_WS_URL` (`ws://localhost:8090`).
+2. **Hydrate Before Subscribing:** When mounting the Stage Live Lyrics component, call `GET /api/v1/booth/state?stage_id=<id>` first so users immediately see the active song and recent lines, then open `WS /ws/v1/live-lyrics?stage_id=<id>`.
+3. **Deduplication & Reconnection:** Deduplicate incoming `lyric_segment` events by `payload.segment_id`. Reconnect WebSockets using exponential backoff (`1s -> 2s -> 4s -> max 10s`).
+4. **Track Transitions:** When `track_detected` arrives with a new `payload.track_id`, update the Now Playing header and insert a visual track divider in the lyric feed.
+5. **Instrumental States:** When `stage_status` has `payload.state === "instrumental"`, display an ambient audio pulse animation rather than freezing on old lyrics.
+
+---
+
+## 9. Hackathon Execution Checklist
+
+- [ ] **Phase 1 — Environment & Smoke Test:** Create Python 3.11 venv, install `fastapi`, `uvicorn[standard]`, `faster-whisper`, `audio-separator[gpu]`, `shazamio`, `mutagen`, `soundfile`, `httpx`, `argostranslate`. Verify `llama-server.exe` responds on port `8080`.
+- [ ] **Phase 2 — Core AI Workers:** Implement `song_identifier.py`, `vocal_separator.py`, `transcriber.py`, and `translator.py` in `backend/app/services/` and verify end-to-end processing on a 15-second `.mp3` sample.
+- [ ] **Phase 3 — Real-Time Chunker & WebSocket Hub:** Implement `booth_simulator.py` (6s window / 1.5s overlap at 1.0x speed) and connect it to `routes_booth.py` and `ws_lyrics.py`.
+- [ ] **Phase 4 — Temp UI & Docs Export:** Build `temp-ui/index.html` + `temp-ui/app.js`, export `docs/openapi.json` from FastAPI, and commit `docs/AGENTS.md` for main webapp integration.

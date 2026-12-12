@@ -1,0 +1,213 @@
+/* ==========================================================================
+   5. COMPONENTE NAVIGAȚIE (SIDEBAR & BOTTOM BAR)
+   ========================================================================== */
+.sidebar-brand {
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.brand-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent-secondary);
+  margin-bottom: 0.45rem;
+}
+
+.sidebar-nav-title {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  color: var(--text-main);
+}
+
+.brand-sub {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 1.4rem 0 auto 0;
+}
+
+.sidebar-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 0.55rem 0;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text-muted);
+  border: 2px solid transparent;
+  padding: 0.72rem 0.85rem;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-link-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.nav-link:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.nav-link.active {
+  color: var(--text-main);
+  background: rgba(241, 42, 255, 0.14);
+  border-color: var(--border-primary);
+}
+
+.nav-link.map-link.active {
+  background: rgba(86, 255, 80, 0.12);
+  border-color: var(--border-secondary);
+}
+
+.nav-index {
+  color: var(--accent-secondary);
+  font-size: 0.78rem;
+}
+
+.sidebar-footer {
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+/* Cadran mărit și evidențiat pentru ORA LOCALĂ pe Desktop */
+.sidebar-clock-card {
+  border: 2px solid var(--accent-secondary);
+  box-shadow: 3px 3px 0 var(--accent-primary);
+  background: rgba(86, 255, 80, 0.08);
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.clock-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.clock-pulse {
+  width: 9px;
+  height: 9px;
+  background: var(--accent-secondary);
+  box-shadow: 0 0 10px var(--accent-secondary);
+  display: inline-block;
+}
+
+.clock-label {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.clock-value {
+  font-family: var(--font-display);
+  color: var(--accent-secondary);
+  font-weight: 700;
+  font-size: 1.55rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 12px rgba(86, 255, 80, 0.45);
+}
+
+/* Header mobil & Bottom Bar */
+.mobile-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+/* Cadran mărit și evidențiat pentru ORA pe Mobil/Tabletă */
+.mobile-clock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 2px solid var(--accent-secondary);
+  background: rgba(86, 255, 80, 0.1);
+  box-shadow: 2px 2px 0 var(--accent-primary);
+  padding: 0.28rem 0.6rem;
+}
+
+.mobile-clock-tag {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.mobile-clock {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--accent-secondary);
+  text-shadow: 0 0 10px rgba(86, 255, 80, 0.4);
+}
+
+.bottom-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  background: transparent;
+  border: none;
+  border-top: 3px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  padding: 0.35rem 0.15rem;
+  min-height: 48px;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.bottom-nav-btn:hover {
+  color: var(--text-main);
+}
+
+.bottom-nav-btn.active {
+  color: var(--accent-secondary);
+  border-top-color: var(--accent-secondary);
+  background: rgba(86, 255, 80, 0.1);
+}
+

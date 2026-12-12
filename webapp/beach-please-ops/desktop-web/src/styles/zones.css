@@ -1,0 +1,165 @@
+/* Zone Festival — Accordion */
+.zone-card {
+  padding: 0;
+  --rim-a: rgba(255, 255, 255, 0.5);
+  --rim-b: rgba(241, 42, 255, 0.3);
+  --glow: rgba(241, 42, 255, 0.08);
+}
+
+.zone-card:hover {
+  --rim-a: rgba(241, 42, 255, 0.85);
+  --rim-b: rgba(241, 42, 255, 0.5);
+  --glow: rgba(241, 42, 255, 0.24);
+}
+
+.zone-card.is-open {
+  --rim-a: rgba(86, 255, 80, 0.85);
+  --rim-b: rgba(86, 255, 80, 0.5);
+  --glow: rgba(86, 255, 80, 0.24);
+}
+
+.zone-accordion-trigger {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  padding: 1.35rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.zone-accordion-trigger:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: -2px;
+}
+
+.zone-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  color: var(--accent-secondary);
+}
+
+.zone-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.zone-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--accent-primary);
+}
+
+.zone-accordion-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-secondary);
+  color: var(--accent-secondary);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.zone-card.is-open .zone-accordion-icon {
+  background: var(--accent-secondary);
+  color: var(--text-on-accent);
+}
+
+.zone-summary {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.zone-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s ease;
+}
+
+.zone-card.is-open .zone-accordion-panel {
+  grid-template-rows: 1fr;
+}
+
+.zone-accordion-inner {
+  overflow: hidden;
+}
+
+.zone-accordion-content {
+  padding: 0 1.5rem 1.4rem 1.5rem;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 0.15rem;
+  padding-top: 1rem;
+}
+
+.zone-list-title {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-secondary);
+  margin-bottom: 0.65rem;
+}
+
+.zone-items-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+
+.zone-items-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  line-height: 1.4;
+}
+
+.zone-item-bullet {
+  width: 7px;
+  height: 7px;
+  background: var(--accent-primary);
+  flex-shrink: 0;
+  margin-top: 0.42rem;
+}
+
+.footer-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+

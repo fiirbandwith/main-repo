@@ -1,0 +1,39 @@
+"""Central configuration for booth-translator-service.
+
+All local AI assets live under C:\\AI_Portable (see ARCHITECTURE_AND_PLAN.md).
+"""
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Ports / URLs
+# ---------------------------------------------------------------------------
+API_HOST = "0.0.0.0"
+API_PORT = 8090
+LLAMA_SERVER_URL = "http://localhost:8080"
+
+# ---------------------------------------------------------------------------
+# Local AI assets (C:\AI_Portable)
+# ---------------------------------------------------------------------------
+AI_PORTABLE = Path(r"C:\AI_Portable")
+
+WHISPER_MODEL_PATH = AI_PORTABLE / "models" / "models" / "whisper-base-en"
+UVR_MODEL_PATH = AI_PORTABLE / "models" / "UVR-MDX-NET-Voc_FT.onnx"
+LLM_MODEL_PATH = AI_PORTABLE / "models" / "gemma-4-E2B-it-Q4_K_M.gguf"
+ARGOS_MODEL_PATH = AI_PORTABLE / "models" / "en_ro.argosmodel"
+
+# ---------------------------------------------------------------------------
+# Audio pipeline settings
+# ---------------------------------------------------------------------------
+SAMPLE_RATE = 44_100          # DJ booth stream rate
+WHISPER_SAMPLE_RATE = 16_000  # faster-whisper input rate
+CHUNK_SEC = 6.0               # sliding window length
+OVERLAP_SEC = 1.5             # window overlap for dedup safety
+STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC  # 4.5s between window starts
+TRACK_SNIPPET_SEC = 12.0      # raw-mix snippet used for song identification
+MAX_RECENT_SEGMENTS = 50      # kept in-memory for GET /state hydration
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+TEMP_UI_DIR = BACKEND_DIR.parent / "temp-ui"

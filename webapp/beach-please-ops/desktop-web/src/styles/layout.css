@@ -1,0 +1,153 @@
+/* ==========================================================================
+   3. LAYOUT MOBIL & TABLETĂ (< 1024px)
+   ========================================================================== */
+.desktop-sidebar {
+  display: none;
+}
+
+.mobile-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--mobile-header-height);
+  background: var(--surface-chrome);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid var(--border-primary);
+  padding: 0 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--surface-chrome);
+  backdrop-filter: blur(8px);
+  border-top: 2px solid var(--border-primary);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.main-content {
+  position: relative;
+  z-index: 1;
+  padding: 1.5rem 1rem calc(var(--bottom-bar-height) + 2.75rem) 1rem;
+}
+
+.content-container {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+}
+
+.content-container.map-wide {
+  max-width: var(--map-container-max);
+}
+
+.page-section {
+  scroll-margin-top: calc(var(--mobile-header-height) + 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.hero-layout,
+.schedule-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.schedule-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.zones-grid,
+.map-points-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .main-content {
+    padding: 2rem 1.75rem calc(var(--bottom-bar-height) + 3rem) 1.75rem;
+  }
+
+  .zones-grid,
+  .map-points-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ==========================================================================
+   4. LAYOUT DESKTOP & LAPTOP (>= 1024px) — SIDEBAR FIX, FĂRĂ BOTTOM BAR
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .mobile-header,
+  .bottom-bar {
+    display: none !important;
+  }
+
+  .desktop-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--sidebar-width);
+    z-index: 40;
+    background: var(--surface-chrome);
+    backdrop-filter: blur(10px);
+    border-right: 2px solid var(--border-primary);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.5rem 1.2rem;
+  }
+
+  .main-content {
+    margin-left: var(--sidebar-width);
+    padding: 2.5rem 2.25rem 4rem 2.25rem;
+  }
+
+  .content-container {
+    gap: 4rem;
+  }
+
+  .page-section {
+    scroll-margin-top: 2rem;
+  }
+
+  .hero-layout {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 1.75rem;
+    align-items: stretch;
+  }
+
+  .schedule-layout {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 1.75rem;
+    align-items: start;
+  }
+
+  .zones-grid,
+  .map-points-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.5rem;
+  }
+}
+

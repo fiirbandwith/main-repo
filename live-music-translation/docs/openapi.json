@@ -1,0 +1,483 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "booth-translator-service",
+    "description": "Festival Live DJ Booth Lyrics & Translation Microservice",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/booth/simulate": {
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Simulate",
+        "description": "Upload a .wav/.mp3 and stream it as a live DJ booth feed.",
+        "operationId": "simulate_api_v1_booth_simulate_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_simulate_api_v1_booth_simulate_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/stop": {
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Stop",
+        "operationId": "stop_api_v1_booth_stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/state": {
+      "get": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "State",
+        "description": "Hydrate UI state when an attendee opens the page mid-song.",
+        "operationId": "state_api_v1_booth_state_get",
+        "parameters": [
+          {
+            "name": "stage_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "main-stage",
+              "title": "Stage Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoothStateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Healthz",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_simulate_api_v1_booth_simulate_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          },
+          "playback_speed": {
+            "type": "number",
+            "title": "Playback Speed",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_simulate_api_v1_booth_simulate_post"
+      },
+      "BoothStateResponse": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "is_playing": {
+            "type": "boolean",
+            "title": "Is Playing"
+          },
+          "current_track": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_segments": {
+            "items": {
+              "$ref": "#/components/schemas/LyricSegment"
+            },
+            "type": "array",
+            "title": "Recent Segments"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HealthStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage_id",
+          "is_playing"
+        ],
+        "title": "BoothStateResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthStatus": {
+        "properties": {
+          "llama_server": {
+            "type": "string",
+            "title": "Llama Server",
+            "default": "unknown"
+          },
+          "whisper": {
+            "type": "string",
+            "title": "Whisper",
+            "default": "unknown"
+          },
+          "uvr": {
+            "type": "string",
+            "title": "Uvr",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "title": "HealthStatus"
+      },
+      "LyricSegment": {
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "title": "Segment Id"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "start_sec": {
+            "type": "number",
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "title": "End Sec"
+          },
+          "detected_language": {
+            "type": "string",
+            "title": "Detected Language",
+            "default": "en"
+          },
+          "raw_transcript": {
+            "type": "string",
+            "title": "Raw Transcript"
+          },
+          "translations": {
+            "$ref": "#/components/schemas/Translations"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_id",
+          "start_sec",
+          "end_sec",
+          "raw_transcript",
+          "translations"
+        ],
+        "title": "LyricSegment"
+      },
+      "SimulateResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "streaming",
+            "title": "Status",
+            "default": "streaming"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec"
+          },
+          "playback_speed": {
+            "type": "number",
+            "title": "Playback Speed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage_id",
+          "filename",
+          "duration_sec",
+          "playback_speed"
+        ],
+        "title": "SimulateResponse"
+      },
+      "StopRequest": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          }
+        },
+        "type": "object",
+        "title": "StopRequest"
+      },
+      "StopResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "stopped",
+            "title": "Status",
+            "default": "stopped"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage_id"
+        ],
+        "title": "StopResponse"
+      },
+      "TrackInfo": {
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "artist": {
+            "type": "string",
+            "title": "Artist"
+          },
+          "cover_art_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Art Url"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "shazamio",
+              "id3",
+              "unknown"
+            ],
+            "title": "Source",
+            "default": "unknown"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "title",
+          "artist"
+        ],
+        "title": "TrackInfo"
+      },
+      "Translations": {
+        "properties": {
+          "en": {
+            "type": "string",
+            "title": "En",
+            "default": ""
+          },
+          "ro": {
+            "type": "string",
+            "title": "Ro",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Translations"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

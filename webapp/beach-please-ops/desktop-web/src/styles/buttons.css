@@ -1,0 +1,45 @@
+/* Butoane */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  padding: 0.78rem 1.2rem;
+  border: 2px solid var(--text-main);
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.btn:active {
+  transform: translate(2px, 2px);
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  border-color: var(--accent-primary);
+}
+
+.btn-primary:hover {
+  background: #ff4dff;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--accent-secondary);
+  border-color: var(--border-secondary);
+}
+
+.btn-secondary:hover {
+  background: rgba(86, 255, 80, 0.12);
+}
+
+.btn-full {
+  width: 100%;
+}
+

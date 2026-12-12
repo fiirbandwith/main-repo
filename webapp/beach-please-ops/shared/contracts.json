@@ -1,0 +1,19 @@
+{
+  "moduleName": "beach-please-ops",
+  "version": "1.0.0",
+  "description": "Modul operațional festival (CMS Site Public + CCTV OpenCV/YOLO + Alerte AI + Hartă & Heatmap Real-Time)",
+  "websocket": {
+    "endpoint": "/ws/ops",
+    "events": {
+      "INITIAL_STATE": "Trimis la conectare cu starea completă (cms, heatmap, aiAlert, cameras)",
+      "CMS_UPDATED": "Emis când organizatorii salvează sau resetează datele publice (Program, Repere, Zone, Ghid)",
+      "HEATMAP_UPDATED": "Emis când se modifică densitatea unei zone (manual, preset, YOLO CCTV sau modul extern)",
+      "CCTV_DETECTION": "Emis cu numărul de persoane detectate de YOLO și densitatea calculată per cameră",
+      "AI_ALERT_UPDATED": "Emis când modulul AI recalculează nivelul de risc și recomandările de securitate",
+      "EXTERNAL_MODULE_EVENT": "Eveniment primit de la alte proiecte conectate (ticketing, brățări NFC, urgențe)"
+    }
+  },
+  "integrationHeaders": {
+    "X-Module-Key": "Cheie partajată între sub-proiecte (implicit: bp-dev-module-key-2026)"
+  }
+}

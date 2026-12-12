@@ -1,0 +1,1 @@
+# booth-translator-service application package

@@ -1,0 +1,74 @@
+/* ==========================================================================
+   PROGRAM (tabel + filtre + detalii)
+   ========================================================================== */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.filter-btn {
+  background: transparent;
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  padding: 0.45rem 0.85rem;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter-btn.active {
+  background: var(--accent-secondary);
+  color: var(--text-on-accent);
+  border-color: var(--accent-secondary);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.schedule-table th,
+.schedule-table td {
+  text-align: left;
+  padding: 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.schedule-table th {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  color: var(--accent-secondary);
+  border-bottom: 2px solid var(--border-primary);
+}
+
+.schedule-table tbody tr {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.schedule-table tbody tr:hover,
+.schedule-table tbody tr.selected-row {
+  background: rgba(241, 42, 255, 0.16);
+}
+
+.detail-title {
+  margin: 0 0 0.45rem 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--accent-primary);
+}
+
+.detail-desc {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--text-muted);
+}
+
