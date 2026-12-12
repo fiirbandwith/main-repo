@@ -771,6 +771,7 @@
         sourceLabel: 'Simulare Demo',
         demoPreset: cfg.demoPreset,
         uploadedImage: null,
+        pendingImage: null,
         videoEl: document.createElement('video'),
         offscreenCanvas: document.createElement('canvas'),
 
@@ -811,9 +812,12 @@
         lastZoneCounts: {},
         lastAnomalies: [],
         cachedStaticRawTracks: null,
-        cachedStaticSignature: '',
         sahiTileCursor: 0,
         cachedSahiTracks: [],
+        cachedSahiTiles: [],
+        detectionSignature: '',
+        lastVideoTime: null,
+        sourceRevision: 0,
       };
       cam.offscreenCanvas.width = CANVAS_W;
       cam.offscreenCanvas.height = CANVAS_H;
@@ -918,7 +922,8 @@
       camRoundRobinIdx: 0,
       lastRenderTime: 0,
       lastKpiDomTime: 0,
-      lastHeatmapSignature: '',
+      lastHeatmap: null,
+      isProcessingFrame: false,
     };
 
     const cachedHeatmapCanvas = document.createElement('canvas');
@@ -1031,24 +1036,40 @@
       }
 
       const scale = cam.demoPreset === 'bar_nord_closeup' ? 1.45 : cam.demoPreset === 'mainstage' ? 0.56 : 1.05;
+      let incidentBox = null;
 
       cam.demoAgents.forEach((ag, idx) => {
         const isFallen = cam.incidentActive && idx === cam.incidentAgentIdx;
         if (!isFallen && state.isPlaying) {
           ag.phase += dt * 3.5;
-          ag.x += ag.vx + Math.sin(ag.phase) * 0.25;
-          ag.y += ag.vy + Math.cos(ag.phase) * 0.2;
+          ag.x += (ag.vx + Math.sin(ag.phase) * 0.25) * dt * 30;
+          ag.y += (ag.vy + Math.cos(ag.phase) * 0.2) * dt * 30;
 
           if (cam.demoPreset === 'bar_nord_closeup' && ag.isQueue && ag.y < 160) ag.y = 525;
-          if (cam.demoPreset === 'gate_bar_est' && !ag.isQueue && ag.y < 200) ag.y = 550;
-          if (cam.demoPreset === 'mainstage') {
-            ag.x = Math.max(120, Math.min(840, ag.x));
-            ag.y = Math.max(155, Math.min(555, ag.y));
+          if (cam.demoPreset === 'gate_bar_est') {
+            if (ag.isQueue && ag.y < 185) ag.y = 400;
+            if (!ag.isQueue) {
+              if (ag.y < 200) ag.y = 550;
+              if (ag.x < 210 || ag.x > 590) {
+                ag.vx = ag.x < 210 ? Math.abs(ag.vx) : -Math.abs(ag.vx);
+                ag.x = Math.max(210, Math.min(590, ag.x));
+              }
+            }
+          } else if (cam.demoPreset === 'mainstage') {
+            if (ag.x < 120 || ag.x > 840) {
+              ag.vx = ag.x < 120 ? Math.abs(ag.vx) : -Math.abs(ag.vx);
+              ag.x = Math.max(120, Math.min(840, ag.x));
+            }
+            if (ag.y < 155 || ag.y > 555) {
+              ag.vy = ag.y < 155 ? Math.abs(ag.vy) : -Math.abs(ag.vy);
+              ag.y = Math.max(155, Math.min(555, ag.y));
+            }
           }
         }
 
         const w = (isFallen ? 28 : 11) * scale;
         const h = (isFallen ? 11 : 18) * scale;
+        if (isFallen) incidentBox = [ag.x - w / 2, ag.y - h / 2, ag.x + w / 2, ag.y + h / 2];
 
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.beginPath();
@@ -1065,6 +1086,7 @@
         ctx.arc(isFallen ? ag.x - w * 0.35 : ag.x, isFallen ? ag.y : ag.y - h * 0.48, 3.2 * scale, 0, Math.PI * 2);
         ctx.fill();
       });
+      return incidentBox;
     }
 
     /**
@@ -1279,6 +1301,21 @@
       return allSahiDetections;
     }
 
+    function resetCameraDetections(cam) {
+      cam.sourceRevision++;
+      cam.lastVideoTime = null;
+      cam.dwellMap.clear();
+      cam.cachedStaticRawTracks = null;
+      cam.sahiTileCursor = 0;
+      cam.cachedSahiTiles = [];
+      cam.cachedSahiTracks = [];
+      cam.lastRawTracks = [];
+      cam.lastValidPoints2D = [];
+      cam.lastClippedCount = 0;
+      cam.lastZoneCounts = {};
+      cam.lastAnomalies = [];
+    }
+
     async function processCameraFrame(cam, dt, runNeuralThisTick = true) {
       const ctx = cam.offscreenCanvas.getContext('2d');
       const modelType = document.getElementById('select-model').value;
@@ -1286,10 +1323,22 @@
       const personSizePx = parseInt(document.getElementById('slider-person-px').value, 10);
       const minContrast = parseInt(document.getElementById('slider-contrast').value, 10);
 
-      const staticSignature = `${cam.sourceMode}_${modelType}_${confThresh}_${personSizePx}_${minContrast}`;
+      const signature = `${modelType}_${confThresh}_${personSizePx}_${minContrast}_${state.tfReady}`;
+      if (cam.detectionSignature !== signature) {
+        resetCameraDetections(cam);
+        cam.detectionSignature = signature;
+      }
 
+      if (cam.sourceMode === 'video') {
+        if (cam.videoEl.readyState < 2 || cam.videoEl.seeking) return;
+        const videoTime = cam.videoEl.currentTime;
+        if (cam.lastVideoTime !== null && videoTime < cam.lastVideoTime) resetCameraDetections(cam);
+        cam.lastVideoTime = videoTime;
+      }
+
+      const sourceRevision = cam.sourceRevision;
       if (cam.sourceMode === 'image' && cam.uploadedImage) {
-        if (cam.cachedStaticRawTracks && cam.cachedStaticSignature === staticSignature) {
+        if (cam.cachedStaticRawTracks) {
           cam.lastRawTracks = cam.cachedStaticRawTracks.map((t) => ({ ...t }));
         } else {
           ctx.drawImage(cam.uploadedImage, 0, 0, CANVAS_W, CANVAS_H);
@@ -1307,6 +1356,7 @@
             combinedDetections = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, -1);
           }
 
+          if (cam.sourceRevision !== sourceRevision) return;
           cam.cachedStaticRawTracks = combinedDetections.map((d, idx) => {
             const [x1, y1, x2, y2] = d.bbox;
             const bw = x2 - x1;
@@ -1320,14 +1370,14 @@
               is_pose_fallen: bw > bh * 1.65 && bw >= 22 && bw <= 85 && bh <= 45,
             };
           });
-          cam.cachedStaticSignature = staticSignature;
           cam.lastRawTracks = cam.cachedStaticRawTracks.map((t) => ({ ...t }));
         }
       } else {
-        if (cam.sourceMode === 'video' && cam.videoEl.readyState >= 2) {
+        let incidentBox = null;
+        if (cam.sourceMode === 'video') {
           ctx.drawImage(cam.videoEl, 0, 0, CANVAS_W, CANVAS_H);
         } else {
-          renderCameraDemoFrame(cam, ctx, dt);
+          incidentBox = renderCameraDemoFrame(cam, ctx, dt);
         }
 
         let combinedDetections = [];
@@ -1335,23 +1385,35 @@
         if (modelType === 'hybrid_sahi') {
           if (runNeuralThisTick && state.tfReady) {
             const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh, cam.sahiTileCursor++);
+            if (cam.sourceRevision !== sourceRevision) return;
             cam.cachedSahiTracks = tileDets;
           }
           const p2pDets = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
           combinedDetections = runSpatialNMS([...cam.cachedSahiTracks, ...p2pDets], 0.42, Math.max(4, personSizePx * 0.55));
         } else if (modelType === 'sahi_4x4') {
           if (runNeuralThisTick && state.tfReady) {
-            const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, cam.sahiTileCursor++);
-            cam.cachedSahiTracks = runSpatialNMS([...cam.cachedSahiTracks.slice(-180), ...tileDets], 0.45, 5);
+            const tileIndex = cam.sahiTileCursor++ % 16;
+            const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, tileIndex);
+            if (cam.sourceRevision !== sourceRevision) return;
+            // Fiecare tile își înlocuiește rezultatul, inclusiv atunci când devine gol.
+            cam.cachedSahiTiles[tileIndex] = tileDets;
+            cam.cachedSahiTracks = runSpatialNMS(cam.cachedSahiTiles.flat(), 0.45, 5);
           }
           combinedDetections = cam.cachedSahiTracks;
         } else if (modelType === 'dense_p2p') {
           combinedDetections = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
         } else {
           if (runNeuralThisTick && state.tfReady) {
-            cam.cachedSahiTracks = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, 0);
+            const detections = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, 0);
+            if (cam.sourceRevision !== sourceRevision) return;
+            cam.cachedSahiTracks = detections;
           }
           combinedDetections = cam.cachedSahiTracks;
+        }
+
+        if (incidentBox) {
+          const incident = { bbox: incidentBox, score: 1, source: 'Demo-Incident' };
+          combinedDetections = runSpatialNMS([incident, ...combinedDetections], 0.42, Math.max(4, personSizePx * 0.55));
         }
 
         cam.lastRawTracks = combinedDetections.map((d, idx) => {
@@ -1364,7 +1426,8 @@
             foot_point: [(x1 + x2) * 0.5, y2],
             conf: d.score,
             source: d.source,
-            is_pose_fallen: bw > bh * 1.65 && bw >= 22 && bw <= 85 && bh <= 45,
+            is_pose_fallen: d.source === 'Demo-Incident' ||
+              (cam.sourceMode === 'video' && bw > bh * 1.65 && bw >= 22 && bw <= 85 && bh <= 45),
           };
         });
       }
@@ -1372,6 +1435,7 @@
       const validPoints2D = [];
       const zoneCounts = {};
       const anomalies = [];
+      const nextDwellMap = new Map();
       let clippedCount = 0;
 
       for (const z of cam.zones) zoneCounts[z.zone_id] = 0;
@@ -1427,9 +1491,9 @@
         let dwell = 0;
         if (prev) {
           const distM = Math.hypot(mx - prev.mx, my - prev.my) * state.metersPerMapPixel;
-          dwell = distM < 0.7 ? prev.dwell + dt : 0;
+          dwell = distM < 0.7 ? prev.dwell + (state.isPlaying && cam.sourceMode !== 'image' ? dt : 0) : 0;
         }
-        cam.dwellMap.set(tr.track_id, { mx, my, dwell });
+        nextDwellMap.set(tr.track_id, { mx, my, dwell });
 
         for (const z of cam.zones) {
           if (pointInPolygon([fx, fy], z.polygon)) {
@@ -1445,20 +1509,19 @@
           dwell_sec: Math.round(dwell * 10) / 10,
         });
 
-        if (tr.is_pose_fallen || dwell > 45.0) {
+        if (tr.is_pose_fallen) {
           anomalies.push({
             camera_id: cam.id,
             camera_name: cam.name,
             track_id: tr.track_id,
             x: Math.round(mx * 10) / 10,
             y: Math.round(my * 10) / 10,
-            reason: tr.is_pose_fallen
-              ? `Postură orizontală la sol detectată (${cam.name})`
-              : `Staționare imobilă prelungită (${dwell.toFixed(0)}s) pe ${cam.name}`,
+            reason: `Posibilă postură orizontală la sol (${cam.name})`,
           });
         }
       }
 
+      cam.dwellMap = nextDwellMap;
       cam.lastValidPoints2D = validPoints2D;
       cam.lastClippedCount = clippedCount;
       cam.lastZoneCounts = zoneCounts;
@@ -1854,15 +1917,19 @@
         }
       }
 
-      // 2. Heatmap Global (cu cache pe frame_idx + parametri vizuali)
-      if (showHeatmap && telemetry.points_2d.length > 0) {
-        const heatSig = `${telemetry.frame_idx}_${telemetry.points_2d.length}_${heatRadius}_${heatIntensity}`;
-        if (state.lastHeatmapSignature !== heatSig) {
+      // 2. Heatmap global din detecțiile curente, cu cache pentru poziții neschimbate.
+      if (showHeatmap) {
+        const points = telemetry.points_2d;
+        const previous = state.lastHeatmap;
+        const unchanged = previous && previous.radius === heatRadius && previous.intensity === heatIntensity &&
+          previous.points.length === points.length &&
+          points.every((pt, i) => pt.x === previous.points[i].x && pt.y === previous.points[i].y);
+        if (!unchanged) {
           cachedHeatmapCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-          drawThermalHeatmap(cachedHeatmapCtx, telemetry.points_2d, heatRadius, heatIntensity);
-          state.lastHeatmapSignature = heatSig;
+          drawThermalHeatmap(cachedHeatmapCtx, points, heatRadius, heatIntensity);
+          state.lastHeatmap = { points, radius: heatRadius, intensity: heatIntensity };
         }
-        mapCtx.drawImage(cachedHeatmapCanvas, 0, 0);
+        if (points.length > 0) mapCtx.drawImage(cachedHeatmapCanvas, 0, 0);
       }
 
       // 3. Puncte 2D opționale
@@ -2696,7 +2763,9 @@
 
       // Controale Command Center Cameră Selectată
       document.getElementById('chk-cam-enabled').addEventListener('change', (e) => {
-        getSelectedCamera().enabled = e.target.checked;
+        const cam = getSelectedCamera();
+        cam.enabled = e.target.checked;
+        resetCameraDetections(cam);
         renderCameraTabs();
       });
 
@@ -2716,18 +2785,29 @@
         const url = URL.createObjectURL(file);
 
         if (file.type.startsWith('video/')) {
+          cam.pendingImage = null;
+          resetCameraDetections(cam);
           cam.sourceMode = 'video';
           cam.sourceLabel = `Video: ${file.name}`;
           cam.videoEl.src = url;
-          cam.videoEl.play();
+          if (state.isPlaying) cam.videoEl.play();
         } else {
           const img = new Image();
+          cam.pendingImage = img;
           img.onload = () => {
+            URL.revokeObjectURL(url);
+            if (cam.pendingImage !== img) return;
+            cam.pendingImage = null;
+            cam.videoEl.pause();
+            resetCameraDetections(cam);
             cam.uploadedImage = img;
             cam.sourceMode = 'image';
             cam.sourceLabel = `Imagine: ${file.name}`;
-            cam.cachedStaticRawTracks = null;
             syncCameraControlPanel();
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            if (cam.pendingImage === img) cam.pendingImage = null;
           };
           img.src = url;
         }
@@ -2736,6 +2816,8 @@
 
       document.getElementById('btn-cam-demo-reset').addEventListener('click', () => {
         const cam = getSelectedCamera();
+        cam.pendingImage = null;
+        resetCameraDetections(cam);
         cam.sourceMode = 'demo';
         cam.sourceLabel = 'Simulare Demo';
         cam.videoEl.pause();
@@ -2988,7 +3070,7 @@
       requestAnimationFrame(mainLoop);
 
       const elapsedSinceRender = now - state.lastRenderTime;
-      if (elapsedSinceRender < TARGET_FRAME_MS - 1.5) {
+      if (state.isProcessingFrame || elapsedSinceRender < TARGET_FRAME_MS - 1.5) {
         return;
       }
 
@@ -3003,9 +3085,14 @@
         activeCams.length > 0 ? activeCams[state.camRoundRobinIdx % activeCams.length] : null;
       state.camRoundRobinIdx++;
 
-      for (const cam of state.cameras) {
-        if (!cam.enabled) continue;
-        await processCameraFrame(cam, dt, cam === neuralTargetCam);
+      state.isProcessingFrame = true;
+      try {
+        for (const cam of activeCams) {
+          if (!cam.enabled || !state.cameras.includes(cam)) continue;
+          await processCameraFrame(cam, dt, cam === neuralTargetCam);
+        }
+      } finally {
+        state.isProcessingFrame = false;
       }
 
       aggregateGlobalTelemetry();
@@ -3026,8 +3113,8 @@
       syncCameraControlPanel();
       renderCameraTabs();
 
-      cocoSsd
-        .load({ base: 'lite_mobilenet_v2' })
+      Promise.resolve()
+        .then(() => window.cocoSsd.load({ base: 'lite_mobilenet_v2' }))
         .then((model) => {
           state.tfModel = model;
           state.tfReady = true;
