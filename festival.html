@@ -67,7 +67,7 @@
               Main Map Fixă + Command Center Individual / Cameră
             </span>
           </div>
-          <p class="text-xs text-slate-400">Harta Main rămâne permanent agregată global • Fiecare cameră are propriul spațiu izolat de upload, calibrare & limite FOV</p>
+          <p class="text-xs text-slate-400">Harta Main rămâne permanent agregată global • Fiecare cameră are propriul spațiu izolat de upload și zone de interes</p>
         </div>
       </div>
 
@@ -119,7 +119,7 @@
             <input id="main-layer-heatmap" type="checkbox" checked class="accent-indigo-500" /> Heatmap Global
           </label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200">
-            <input id="main-layer-fov" type="checkbox" checked class="accent-indigo-500" /> Limite Camere (FOV)
+            <input id="main-layer-fov" type="checkbox" checked class="accent-indigo-500" /> Limite camere și ROI
           </label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200">
             <input id="main-layer-cams" type="checkbox" checked class="accent-amber-500" /> Poziții & Direcții
@@ -227,7 +227,7 @@
       <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Workspace Izolat per Cameră</span>
-          <h2 class="text-sm sm:text-base font-bold text-white">Command Center Individual Camere (Upload Feed, Limite Hartă, Zone Excludere & Calibrare)</h2>
+          <h2 class="text-sm sm:text-base font-bold text-white">Command Center Individual Camere (Upload Feed, Zone de Interes și Limite)</h2>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -330,38 +330,6 @@
               <input id="slider-cam-fov" type="range" min="25" max="130" step="5" value="85" class="w-full accent-amber-500" />
             </div>
 
-            <!-- Secțiune Monitorizată pe Feed-ul Video (Perspectivă Unghiulară -> Hartă 2D) -->
-            <div class="p-2.5 rounded-lg bg-slate-950 border border-sky-500/45 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-semibold text-sky-300">🎯 Secțiune Mulțime pe Video</span>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer">
-                  <input id="chk-clip-video" type="checkbox" checked class="accent-sky-400" />
-                  <span class="text-slate-300">Activ</span>
-                </label>
-              </div>
-              <p class="text-[10px] text-slate-400 leading-snug">
-                Delimitează zona de sol cu oameni pe feed-ul unghiular (ignoră bannere/acoperișuri proiectate fals pe hartă).
-              </p>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button id="btn-mode-video-section" type="button" class="py-1.5 px-2 rounded bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 border border-sky-500/45 text-[11px] font-semibold transition">
-                  ✏️ Selectează pe Video
-                </button>
-                <button id="btn-clear-video-section" type="button" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-semibold transition">
-                  ✕ Toată Imaginea
-                </button>
-              </div>
-              <button id="btn-sync-map-from-video" type="button" class="w-full py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-500/30 text-[10px] font-medium transition">
-                🔄 Proiectează Secțiunea ca Limite pe Hartă
-              </button>
-              <div id="video-section-draw-controls" class="hidden pt-1 flex items-center justify-between gap-2 border-t border-slate-800">
-                <span class="text-[11px] text-sky-300">Puncte: <strong id="video-section-pts-count">0</strong></span>
-                <div class="flex gap-1.5">
-                  <button id="btn-save-video-section" type="button" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">Salvează</button>
-                  <button id="btn-cancel-video-section" type="button" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]">Anulează</button>
-                </div>
-              </div>
-            </div>
-
             <!-- Limite Poligon Hartă (FOV Clipping) -->
             <div class="p-2.5 rounded-lg bg-slate-950 border border-indigo-500/35 space-y-2">
               <div class="flex items-center justify-between">
@@ -371,12 +339,9 @@
                   <span class="text-slate-300">Activ</span>
                 </label>
               </div>
-              <div class="grid grid-cols-2 gap-1.5">
+              <div>
                 <button id="btn-mode-draw-fov" class="py-1.5 px-2 rounded bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-[11px] font-semibold transition">
                   ✏️ Desenează Limite
-                </button>
-                <button id="btn-sync-fov-p14" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition">
-                  🔄 Limite din P1–P4
                 </button>
               </div>
               <div id="fov-draw-controls" class="hidden pt-1 flex items-center justify-between gap-2 border-t border-slate-800">
@@ -388,11 +353,8 @@
               </div>
             </div>
 
-            <!-- Calibrare 4 Puncte + Scară Distanță -->
-            <div class="grid grid-cols-2 gap-1.5">
-              <button id="btn-mode-calib4" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
-                📐 4 Repere (P1–P4)
-              </button>
+            <!-- Scară Distanță -->
+            <div>
               <button id="btn-mode-measure" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/40 transition">
                 📏 Scară Distanță
               </button>
@@ -407,12 +369,39 @@
               </div>
             </div>
 
-            <!-- Zone de Interes / Cozi ROI per Cameră -->
+            <!-- Zone de interes pe feed-ul camerei -->
             <div class="p-2.5 rounded-lg bg-slate-950 border border-cyan-500/35 space-y-2">
+              <h3 class="text-xs font-semibold text-cyan-300">Zonă de interes (ROI)</h3>
               <div class="flex items-center justify-between">
-                <span class="text-[11px] font-semibold text-cyan-300">Zone Interes / Cozi (ROI)</span>
+                <span class="text-[11px] font-semibold text-sky-300">Limitele mulțimii</span>
+                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer">
+                  <input id="chk-clip-video" type="checkbox" checked class="accent-sky-400" aria-label="Aplică limitele mulțimii" />
+                  <span class="text-slate-300">Activ</span>
+                </label>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">
+                Trasează conturul mulțimii în imagine. Heatmap-ul folosește detecțiile din interior.
+              </p>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-mode-video-section" type="button" class="py-1.5 px-2 rounded bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 border border-sky-500/45 text-[11px] font-semibold transition">
+                  ✏️ Desenează limitele
+                </button>
+                <button id="btn-clear-video-section" type="button" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-semibold transition">
+                  ✕ Șterge limitele
+                </button>
+              </div>
+              <div id="video-section-draw-controls" class="hidden pt-1 flex items-center justify-between gap-2 border-t border-slate-800">
+                <span class="text-[11px] text-sky-300">Puncte: <strong id="video-section-pts-count">0</strong></span>
+                <div class="flex gap-1.5">
+                  <button id="btn-save-video-section" type="button" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">Salvează</button>
+                  <button id="btn-cancel-video-section" type="button" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]">Anulează</button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                <span class="text-[11px] font-semibold text-cyan-300">Zone de coadă</span>
                 <button id="btn-mode-roi" type="button" class="py-1 px-2.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 text-[11px] font-semibold transition">
-                  ✏️ Desenează ROI
+                  + Zonă de coadă
                 </button>
               </div>
 
@@ -516,10 +505,10 @@
             <span id="cc-video-header" class="text-xs font-bold text-white truncate">Feed Input: CAM-01: Mainstage Aerian</span>
             <div class="flex items-center gap-1.5 shrink-0">
               <button id="btn-quick-video-section" type="button" class="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-500/40 text-[11px] font-semibold transition">
-                🎯 + Secțiune Mulțime
+                🎯 Limite mulțime
               </button>
               <button id="btn-quick-roi-top" type="button" class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-300 border border-cyan-500/40 text-[11px] font-semibold transition">
-                ⬡ + Zonă ROI
+                + Coadă
               </button>
               <button id="btn-quick-exclude-top" type="button" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[11px] font-semibold transition">
                 🚫 + Excepție
@@ -533,7 +522,7 @@
             <!-- Bară flotantă rapidă peste video când se delimitează secțiunea de mulțime -->
             <div id="canvas-video-section-hud" class="hidden absolute top-2.5 left-2.5 right-2.5 z-10 px-3 py-2 rounded-xl bg-slate-950/90 border border-sky-500/60 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shadow-lg">
               <span class="text-[11px] text-sky-200 font-medium">
-                🎯 <strong>Secțiune Mulțime (Video):</strong> Dă click pe colțurile zonei de sol cu oameni (minim 3 puncte), apoi apasă Salvează
+                🎯 <strong>Limitele mulțimii (ROI)</strong> · Marchează minimum 3 puncte pe contur și apasă Salvează.
               </span>
               <div class="flex items-center gap-1.5">
                 <button id="hud-undo-video-section" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">↩ Undo</button>
@@ -545,7 +534,7 @@
             <!-- Bară flotantă rapidă peste video când se desenează o zonă de interes ROI -->
             <div id="canvas-roi-hud" class="hidden absolute top-2.5 left-2.5 right-2.5 z-10 px-3 py-2 rounded-xl bg-slate-950/90 border border-cyan-500/60 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shadow-lg">
               <span class="text-[11px] text-cyan-200 font-medium">
-                ✏️ <strong>Desenare Zonă ROI:</strong> Dă click pe colțurile zonei de interes pe video (minim 3 puncte), apoi apasă Salvează
+                ✏️ <strong>Zonă de coadă</strong> · Marchează minimum 3 puncte pe contur și apasă Salvează.
               </span>
               <div class="flex items-center gap-1.5">
                 <button id="hud-undo-roi" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">↩ Undo</button>
@@ -586,7 +575,7 @@
             <canvas id="cc-calib-map-canvas" width="960" height="640" class="cursor-crosshair"></canvas>
           </div>
           <div class="px-3 py-2 bg-slate-900/80 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
-            <span>Afișează poziția, conul, P1–P4 și poligonul FOV doar pt. această cameră</span>
+            <span>Afișează acoperirea și zona de interes ale camerei selectate</span>
           </div>
         </div>
 
@@ -680,6 +669,7 @@
      */
     const CANVAS_W = 960;
     const CANVAS_H = 640;
+    const FRAME_CORNERS = [[0, 0], [CANVAS_W, 0], [CANVAS_W, CANVAS_H], [0, CANVAS_H]];
 
     function createCameraAgents(presetType) {
       const agents = [];
@@ -761,6 +751,7 @@
     }
 
     function buildCameraObject(cfg) {
+      const demoProjection = computeHomography(cfg.demoCalibPts, cfg.dstCalibPts);
       const cam = {
         id: cfg.id,
         name: cfg.name,
@@ -779,15 +770,16 @@
         directionDeg: cfg.directionDeg,
         fovAngleDeg: cfg.fovAngleDeg,
 
-        srcCalibPts: cfg.srcCalibPts.map((p) => [...p]),
-        dstCalibPts: cfg.dstCalibPts.map((p) => [...p]),
-        H: null,
+        demoProjection,
+        mediaProjection: computeHomography(FRAME_CORNERS, cfg.dstCalibPts),
+        H: demoProjection,
 
         clipToFov: true,
         fovPolygonMap: cfg.fovPolygonMap.map((p) => [...p]),
 
         clipToVideo: true,
         videoIncludePolygon: (cfg.videoIncludePolygon || []).map((p) => [...p]),
+        inactiveFeedPolygon: [],
 
         zones: cfg.zones.map((z) => ({
           zone_id: z.zone_id,
@@ -824,8 +816,19 @@
       cam.videoEl.muted = true;
       cam.videoEl.loop = true;
       cam.videoEl.playsInline = true;
-      cam.H = computeHomography(cam.srcCalibPts, cam.dstCalibPts);
       return cam;
+    }
+
+    function setCameraSource(cam, mode, label) {
+      const isDemo = mode === 'demo';
+      if (isDemo !== (cam.sourceMode === 'demo')) {
+        // Conturul feed-ului real și conturul simulării au coordonate proprii.
+        [cam.videoIncludePolygon, cam.inactiveFeedPolygon] = [cam.inactiveFeedPolygon, cam.videoIncludePolygon];
+      }
+      cam.sourceMode = mode;
+      cam.sourceLabel = label;
+      cam.H = isDemo ? cam.demoProjection : cam.mediaProjection;
+      resetCameraDetections(cam);
     }
 
     const initialCameras = [
@@ -838,7 +841,7 @@
         mapPosition: [480, 560],
         directionDeg: 270,
         fovAngleDeg: 95,
-        srcCalibPts: [[140, 145], [820, 145], [900, 565], [60, 565]],
+        demoCalibPts: [[140, 145], [820, 145], [900, 565], [60, 565]],
         dstCalibPts: [[220, 165], [740, 165], [740, 545], [220, 545]],
         fovPolygonMap: [[210, 160], [750, 160], [750, 550], [210, 550]],
         videoIncludePolygon: [],
@@ -860,7 +863,7 @@
         mapPosition: [145, 495],
         directionDeg: 270,
         fovAngleDeg: 55,
-        srcCalibPts: [[180, 145], [430, 145], [440, 540], [170, 540]],
+        demoCalibPts: [[180, 145], [430, 145], [440, 540], [170, 540]],
         dstCalibPts: [[110, 210], [215, 210], [215, 465], [110, 465]],
         fovPolygonMap: [[95, 200], [225, 200], [225, 475], [95, 475]],
         videoIncludePolygon: [[175, 145], [435, 145], [445, 540], [165, 540]],
@@ -881,7 +884,7 @@
         mapPosition: [690, 585],
         directionDeg: 255,
         fovAngleDeg: 75,
-        srcCalibPts: [[210, 180], [740, 180], [760, 570], [190, 570]],
+        demoCalibPts: [[210, 180], [740, 180], [760, 570], [190, 570]],
         dstCalibPts: [[320, 420], [845, 420], [845, 560], [320, 560]],
         fovPolygonMap: [[310, 410], [855, 410], [855, 568], [310, 568]],
         videoIncludePolygon: [],
@@ -910,9 +913,7 @@
       cameras: initialCameras,
       selectedCameraId: 'CAM-01',
 
-      interactionMode: 'none', // 'none' | 'place_cam' | 'draw_fov' | 'calib4' | 'measure' | 'video_section' | 'roi' | 'exclude'
-      tempCamPts: [],
-      tempMapPts: [],
+      interactionMode: 'none', // 'none' | 'place_cam' | 'draw_fov' | 'measure' | 'video_section' | 'roi' | 'exclude'
       tempFovPts: [],
       tempMeasurePts: [],
       tempVideoSectionPts: [],
@@ -1932,6 +1933,12 @@
         if (points.length > 0) mapCtx.drawImage(cachedHeatmapCanvas, 0, 0);
       }
 
+      if (showFovLimits) {
+        for (const cam of state.cameras) {
+          if (cam.enabled) drawCrowdBoundary(mapCtx, cam);
+        }
+      }
+
       // 3. Puncte 2D opționale
       if (showPoints) {
         mapCtx.fillStyle = 'rgba(52, 211, 153, 0.85)';
@@ -1987,6 +1994,23 @@
       }
     }
 
+    function drawCrowdBoundary(ctx, cam) {
+      if (!cam.clipToVideo || cam.videoIncludePolygon.length < 3) return;
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      cam.videoIncludePolygon.forEach(([vx, vy], idx) => {
+        const [px, py] = applyHomography(cam.H, vx, vy);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     /**
      * B) COMMAND CENTER INDIVIDUAL PENTRU CAMERA SELECTATĂ (IZOLAT)
      */
@@ -2030,7 +2054,7 @@
         vCtx.fillStyle = '#bae6fd';
         vCtx.font = '700 11px Inter, sans-serif';
         vCtx.textAlign = 'left';
-        vCtx.fillText('🎯 SECȚIUNE MONITORIZATĂ (→ HARTĂ 2D)', cam.videoIncludePolygon[0][0] + 6, Math.max(16, cam.videoIncludePolygon[0][1] - 6));
+        vCtx.fillText('LIMITELE MULȚIMII (ROI)', cam.videoIncludePolygon[0][0] + 6, Math.max(16, cam.videoIncludePolygon[0][1] - 6));
         vCtx.restore();
       }
 
@@ -2212,18 +2236,6 @@
         }
       }
 
-      // Repere P1-P4 pe feed-ul camerei
-      const ptsToDrawCam = state.interactionMode === 'calib4' ? state.tempCamPts : cam.srcCalibPts;
-      ptsToDrawCam.forEach(([px, py], i) => {
-        vCtx.fillStyle = '#f59e0b';
-        vCtx.beginPath();
-        vCtx.arc(px, py, 7, 0, Math.PI * 2);
-        vCtx.fill();
-        vCtx.fillStyle = '#fef3c7';
-        vCtx.font = '700 11px JetBrains Mono, monospace';
-        vCtx.fillText(`P${i + 1}`, px + 10, py + 4);
-      });
-
       // Poligon ROI în curs de desenare (identic cu zonele de excepție și limitele pe hartă)
       if (state.interactionMode === 'roi' && state.tempRoiPts.length > 0) {
         vCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
@@ -2267,21 +2279,7 @@
       // --- DREAPTA: EDITOR IZOLAT LIMITE & CALIBRARE PE HARTĂ ---
       drawBase2DMap(mCtx);
 
-      // Proiecția Secțiunii Monitorizate din Video pe harta de calibrare a camerei
-      if (cam.clipToVideo && cam.videoIncludePolygon && cam.videoIncludePolygon.length >= 3) {
-        const mappedVideoSec = cam.videoIncludePolygon.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
-        mCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-        mCtx.lineWidth = 1.8;
-        mCtx.setLineDash([5, 3]);
-        mCtx.beginPath();
-        mappedVideoSec.forEach(([px, py], idx) => {
-          if (idx === 0) mCtx.moveTo(px, py);
-          else mCtx.lineTo(px, py);
-        });
-        mCtx.closePath();
-        mCtx.stroke();
-        mCtx.setLineDash([]);
-      }
+      drawCrowdBoundary(mCtx, cam);
 
       // Proiecția zonelor de interes ROI pe harta de calibrare a camerei
       if (cam.zones) {
@@ -2358,18 +2356,6 @@
         mCtx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
         mCtx.fill();
       }
-
-      // Reperele P1-P4 pe hartă ale acestei camere
-      const ptsToDrawMap = state.interactionMode === 'calib4' ? state.tempMapPts : cam.dstCalibPts;
-      ptsToDrawMap.forEach(([px, py], i) => {
-        mCtx.fillStyle = '#f59e0b';
-        mCtx.beginPath();
-        mCtx.arc(px, py, 6.5, 0, Math.PI * 2);
-        mCtx.fill();
-        mCtx.fillStyle = '#fef3c7';
-        mCtx.font = '700 10px JetBrains Mono, monospace';
-        mCtx.fillText(`P${i + 1}`, px + 9, py + 4);
-      });
 
       // Linie măsurare distanță
       if (state.interactionMode === 'measure' && state.tempMeasurePts.length > 0) {
@@ -2553,7 +2539,14 @@
     }
 
     function commitVideoSectionPolygon(polygonPts) {
-      if (!polygonPts || polygonPts.length < 3) return;
+      const twiceArea = polygonPts.reduce((sum, [x, y], i) => {
+        const [nextX, nextY] = polygonPts[(i + 1) % polygonPts.length];
+        return sum + x * nextY - y * nextX;
+      }, 0);
+      if (polygonPts.length < 3 || Math.abs(twiceArea) < 1) {
+        document.getElementById('interaction-subtitle').textContent = 'Marchează cel puțin 3 puncte care delimitează o suprafață.';
+        return;
+      }
       const cam = getSelectedCamera();
       cam.videoIncludePolygon = polygonPts.map((p) => [...p]);
       cam.clipToVideo = true;
@@ -2570,8 +2563,7 @@
 
     function setInteractionMode(mode) {
       state.interactionMode = mode;
-      state.tempCamPts = [];
-      state.tempMapPts = [];
+      state.hoverCamPt = null;
       state.tempFovPts = [];
       state.tempMeasurePts = [];
       state.tempVideoSectionPts = [];
@@ -2604,19 +2596,16 @@
         title.textContent = 'Desenare Limite Acoperire Cameră pe Hartă (FOV Clipping)';
         sub.textContent = 'Dă click pe colțurile zonei vizibile pe harta din dreapta (minim 3 puncte), apoi apasă Salvează.';
         document.getElementById('fov-pts-count').textContent = '0';
-      } else if (mode === 'calib4') {
-        title.textContent = 'Calibrare Omografică în 4 Puncte (P1–P4)';
-        sub.textContent = '1) Click pe 4 repere fixe pe Feed-ul Video (stânga), apoi 2) Click pe aceleași 4 repere pe Hartă (dreapta).';
       } else if (mode === 'measure') {
         title.textContent = 'Calibrare Scară Metrică';
         sub.textContent = 'Click pe 2 puncte pe harta din dreapta, introdu distanța reală în metri și apasă Aplică.';
         document.getElementById('measure-pts-count').textContent = '0';
       } else if (mode === 'video_section') {
-        title.textContent = 'Selectare Secțiune Mulțime pe Feed-ul Video (Perspectivă Unghiulară)';
+        title.textContent = 'Desenare limitele mulțimii (ROI)';
         sub.textContent = 'Dă click pe colțurile zonei de sol unde se află mulțimea (evită bannerele/acoperișurile de sus), apoi apasă Salvează.';
         document.getElementById('video-section-pts-count').textContent = '0';
       } else if (mode === 'roi') {
-        title.textContent = 'Desenare Zonă de Interes / Coadă (ROI)';
+        title.textContent = 'Desenare zonă de coadă';
         sub.textContent = 'Dă click pe colțurile zonei de interes pe Feed-ul Video (minim 3 puncte), apoi apasă Salvează.';
         document.getElementById('roi-pts-count').textContent = '0';
       } else if (mode === 'exclude') {
@@ -2742,7 +2731,7 @@
           mapPosition: [480, 480],
           directionDeg: 270,
           fovAngleDeg: 75,
-          srcCalibPts: [[150, 150], [810, 150], [810, 560], [150, 560]],
+          demoCalibPts: [[150, 150], [810, 150], [810, 560], [150, 560]],
           dstCalibPts: [[320, 260], [640, 260], [640, 500], [320, 500]],
           fovPolygonMap: [[310, 250], [650, 250], [650, 510], [310, 510]],
           zones: [],
@@ -2786,11 +2775,10 @@
 
         if (file.type.startsWith('video/')) {
           cam.pendingImage = null;
-          resetCameraDetections(cam);
-          cam.sourceMode = 'video';
-          cam.sourceLabel = `Video: ${file.name}`;
+          setCameraSource(cam, 'video', `Video: ${file.name}`);
           cam.videoEl.src = url;
           if (state.isPlaying) cam.videoEl.play();
+          setInteractionMode('none');
         } else {
           const img = new Image();
           cam.pendingImage = img;
@@ -2799,11 +2787,12 @@
             if (cam.pendingImage !== img) return;
             cam.pendingImage = null;
             cam.videoEl.pause();
-            resetCameraDetections(cam);
             cam.uploadedImage = img;
-            cam.sourceMode = 'image';
-            cam.sourceLabel = `Imagine: ${file.name}`;
-            syncCameraControlPanel();
+            setCameraSource(cam, 'image', `Imagine: ${file.name}`);
+            if (getSelectedCamera() === cam) {
+              setInteractionMode('none');
+              syncCameraControlPanel();
+            }
           };
           img.onerror = () => {
             URL.revokeObjectURL(url);
@@ -2817,11 +2806,10 @@
       document.getElementById('btn-cam-demo-reset').addEventListener('click', () => {
         const cam = getSelectedCamera();
         cam.pendingImage = null;
-        resetCameraDetections(cam);
-        cam.sourceMode = 'demo';
-        cam.sourceLabel = 'Simulare Demo';
+        setCameraSource(cam, 'demo', 'Simulare Demo');
         cam.videoEl.pause();
         cam.incidentActive = false;
+        setInteractionMode('none');
         syncCameraControlPanel();
       });
 
@@ -2854,7 +2842,6 @@
       // Butoane Moduri Interactive
       document.getElementById('btn-mode-place-cam').addEventListener('click', () => setInteractionMode('place_cam'));
       document.getElementById('btn-mode-draw-fov').addEventListener('click', () => setInteractionMode('draw_fov'));
-      document.getElementById('btn-mode-calib4').addEventListener('click', () => setInteractionMode('calib4'));
       document.getElementById('btn-mode-measure').addEventListener('click', () => setInteractionMode('measure'));
       document.getElementById('btn-mode-video-section').addEventListener('click', () => setInteractionMode('video_section'));
       document.getElementById('btn-quick-video-section').addEventListener('click', () => setInteractionMode('video_section'));
@@ -2868,15 +2855,6 @@
         const cam = getSelectedCamera();
         cam.videoIncludePolygon = [];
         setInteractionMode('none');
-      });
-
-      document.getElementById('btn-sync-map-from-video').addEventListener('click', () => {
-        const cam = getSelectedCamera();
-        if (cam.videoIncludePolygon && cam.videoIncludePolygon.length >= 3) {
-          cam.fovPolygonMap = cam.videoIncludePolygon.map(([vx, vy]) => applyHomography(cam.H, vx, vy));
-          cam.clipToFov = true;
-          document.getElementById('chk-clip-fov').checked = true;
-        }
       });
 
       document.getElementById('btn-save-video-section').addEventListener('click', () => {
@@ -2908,13 +2886,6 @@
       document.getElementById('hud-undo-exclude').addEventListener('click', undoLastExclusionPoint);
       document.getElementById('btn-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
       document.getElementById('hud-cancel-exclude').addEventListener('click', () => setInteractionMode('none'));
-
-      document.getElementById('btn-sync-fov-p14').addEventListener('click', () => {
-        const cam = getSelectedCamera();
-        cam.fovPolygonMap = cam.dstCalibPts.map((p) => [...p]);
-        cam.clipToFov = true;
-        document.getElementById('chk-clip-fov').checked = true;
-      });
 
       document.getElementById('btn-finish-fov').addEventListener('click', () => {
         if (state.tempFovPts.length >= 3) {
@@ -2979,14 +2950,10 @@
         }
       });
 
-      // Click pe Feed-ul Camerei Selectate (stânga) pentru P1-P4, Secțiune Video, ROI și Excepții
+      // Click pe feed pentru limitele mulțimii, cozi și excepții
       camCanvasEl.addEventListener('click', (e) => {
         const pt = getCanvasClickCoords(e.currentTarget, e);
-        if (state.interactionMode === 'calib4') {
-          if (state.tempCamPts.length < 4) {
-            state.tempCamPts.push(pt);
-          }
-        } else if (state.interactionMode === 'video_section') {
+        if (state.interactionMode === 'video_section') {
           state.tempVideoSectionPts.push(pt);
           document.getElementById('video-section-pts-count').textContent = String(state.tempVideoSectionPts.length);
         } else if (state.interactionMode === 'roi') {
@@ -3010,17 +2977,6 @@
         } else if (state.interactionMode === 'draw_fov') {
           state.tempFovPts.push(pt);
           document.getElementById('fov-pts-count').textContent = String(state.tempFovPts.length);
-        } else if (state.interactionMode === 'calib4') {
-          if (state.tempCamPts.length === 4 && state.tempMapPts.length < 4) {
-            state.tempMapPts.push(pt);
-            if (state.tempMapPts.length === 4) {
-              cam.srcCalibPts = state.tempCamPts.map((p) => [...p]);
-              cam.dstCalibPts = state.tempMapPts.map((p) => [...p]);
-              cam.H = computeHomography(cam.srcCalibPts, cam.dstCalibPts);
-              cam.fovPolygonMap = cam.dstCalibPts.map((p) => [...p]);
-              setInteractionMode('none');
-            }
-          }
         } else if (state.interactionMode === 'measure') {
           if (state.tempMeasurePts.length < 2) {
             state.tempMeasurePts.push(pt);
