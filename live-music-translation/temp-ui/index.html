@@ -103,6 +103,13 @@
     .line .raw { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
     .line .en { font-size: 15px; font-weight: 600; }
     .line .ro { font-size: 14px; color: var(--accent-2); }
+    .line { border-left: 2px solid transparent; padding-left: 8px; }
+    .line.current { border-left-color: var(--accent-2); background: #00e5b00d; }
+    .meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+    .meta button { padding: 1px 7px; font-size: 10px; }
+    .meta .badge { margin-top: 0; }
+    .meta .badge.none { background: #ff547033; color: var(--danger); }
+    #player { width: 100%; margin-top: 16px; }
     .divider { text-align: center; color: var(--muted); font-size: 11px; margin: 18px 0; letter-spacing: 2px; }
     .divider::before, .divider::after { content: " ─────── "; color: #2c3859; }
     .empty { color: var(--muted); text-align: center; margin-top: 40%; font-size: 13px; }
@@ -144,6 +151,7 @@
         <button id="startBtn" class="primary" disabled>▶ Start Stream</button>
         <button id="stopBtn" class="danger" disabled>■ Stop</button>
       </div>
+      <audio id="player" controls></audio>
       <div class="telemetry">
         <span class="pill" id="pillLlama">LLM <b>?</b></span>
         <span class="pill" id="pillWhisper">Whisper <b>?</b></span>

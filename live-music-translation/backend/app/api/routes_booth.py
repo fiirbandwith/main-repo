@@ -44,7 +44,9 @@ async def simulate(
     except Exception as exc:
         raise HTTPException(400, f"Could not decode audio: {exc}") from exc
 
-    stage = await booth_manager.start_stage(stage_id, audio, sr, file.filename, playback_speed)
+    stage = await booth_manager.start_stage(
+        stage_id, audio, sr, file.filename, playback_speed, data
+    )
     log.info("Booth %s streaming %s @ %.2fx", stage_id, file.filename, playback_speed)
 
     return SimulateResponse(

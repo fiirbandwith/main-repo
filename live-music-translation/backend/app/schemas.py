@@ -33,6 +33,8 @@ class LyricSegment(BaseModel):
     raw_transcript: str
     translations: Translations
     latency_ms: int = 0
+    lyrics_source: Optional[Literal["lrc", "asr"]] = None
+    translation_source: Optional[Literal["llm", "argos", "none"]] = None
 
 
 class HealthStatus(BaseModel):

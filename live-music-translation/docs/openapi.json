@@ -297,6 +297,37 @@
             "type": "integer",
             "title": "Latency Ms",
             "default": 0
+          },
+          "lyrics_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lrc",
+                  "asr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lyrics Source"
+          },
+          "translation_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "llm",
+                  "argos",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Source"
           }
         },
         "type": "object",

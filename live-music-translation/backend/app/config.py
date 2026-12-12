@@ -2,6 +2,7 @@
 
 All local AI assets live under C:\\AI_Portable (see ARCHITECTURE_AND_PLAN.md).
 """
+import os
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -9,16 +10,24 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 API_HOST = "0.0.0.0"
 API_PORT = 8090
-LLAMA_SERVER_URL = "http://localhost:8080"
+LLAMA_SERVER_URL = os.getenv("LLAMA_SERVER_URL", "http://localhost:8080")
 
 # ---------------------------------------------------------------------------
 # Local AI assets (C:\AI_Portable)
 # ---------------------------------------------------------------------------
 AI_PORTABLE = Path(r"C:\AI_Portable")
 
-WHISPER_MODEL_PATH = AI_PORTABLE / "models" / "models" / "whisper-base-en"
+# Multilingual model: a local CTranslate2 folder, or a faster-whisper name it downloads once.
+_TURBO_DIR = AI_PORTABLE / "models" / "models" / "whisper-large-v3-turbo"
+WHISPER_MODEL = os.getenv("WHISPER_MODEL") or (
+    str(_TURBO_DIR) if _TURBO_DIR.is_dir() else "large-v3-turbo"
+)
+WHISPER_FALLBACK_MODEL = str(AI_PORTABLE / "models" / "models" / "whisper-base-en")
+WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cuda")
 UVR_MODEL_PATH = AI_PORTABLE / "models" / "UVR-MDX-NET-Voc_FT.onnx"
-LLM_MODEL_PATH = AI_PORTABLE / "models" / "gemma-4-E2B-it-Q4_K_M.gguf"
+LLM_MODEL_PATH = Path(
+    os.getenv("LLM_MODEL_PATH") or AI_PORTABLE / "models" / "gemma-4-E2B-it-Q4_K_M.gguf"
+)
 ARGOS_MODEL_PATH = AI_PORTABLE / "models" / "en_ro.argosmodel"
 
 # ---------------------------------------------------------------------------
@@ -26,9 +35,10 @@ ARGOS_MODEL_PATH = AI_PORTABLE / "models" / "en_ro.argosmodel"
 # ---------------------------------------------------------------------------
 SAMPLE_RATE = 44_100          # DJ booth stream rate
 WHISPER_SAMPLE_RATE = 16_000  # faster-whisper input rate
-CHUNK_SEC = 6.0               # sliding window length
-OVERLAP_SEC = 1.5             # window overlap for dedup safety
-STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC  # 4.5s between window starts
+CHUNK_SEC = 10.0              # sliding window length (longer = better text, more lag)
+OVERLAP_SEC = 2.0             # window overlap for dedup safety
+STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC  # 8s between window starts
+UVR_PAD_SEC = 0.5             # extra audio around a window for vocal separation
 TRACK_SNIPPET_SEC = 12.0      # raw-mix snippet used for song identification
 MAX_RECENT_SEGMENTS = 50      # kept in-memory for GET /state hydration
 

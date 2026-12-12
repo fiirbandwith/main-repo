@@ -6,11 +6,13 @@ rem Make the winget FFmpeg install visible to audio-separator.
 set "FFMPEG_BIN=C:\Users\ASUS\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin"
 if exist "%FFMPEG_BIN%\ffmpeg.exe" set "PATH=%FFMPEG_BIN%;%PATH%"
 
+if not defined LLM_MODEL_PATH set "LLM_MODEL_PATH=C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf"
+
 rem Reuse an already-running llama-server; otherwise launch a new one.
 powershell -NoProfile -Command "try { $r=Invoke-RestMethod -Uri 'http://127.0.0.1:8080/health' -TimeoutSec 2 -ErrorAction Stop; exit 0 } catch { exit 1 }" 2>nul
 if errorlevel 1 (
   start "llama-server" "C:\AI_Portable\engine\llama-server.exe" ^
-    -m "C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf" ^
+    -m "%LLM_MODEL_PATH%" ^
     --n-gpu-layers 99 -c 8192 --port 8080 --parallel 2
 )
 

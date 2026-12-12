@@ -18,13 +18,14 @@ To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-t
 | :--- | :--- | :--- | :--- | :--- |
 | **1. DJ Stream Simulation** | Uploaded `.wav` / `.mp3` files | `soundfile` / `pydub` / `ffmpeg` | 0 MB | Real-time (1.0x) |
 | **2. Song & Artist ID** | Raw mixed audio (12s snippet) | `shazamio` + `mutagen` (ID3 fallback) | 0 MB | ~1.2 s (once/track) |
+| **2b. Synced lyrics** | [LRCLIB](https://lrclib.net) by title, artist and duration (±5 s) | `httpx` | 0 MB | ~1 s (once/track) |
 | **3. Vocal Isolation** | `models\UVR-MDX-NET-Voc_FT.onnx` | `audio-separator` (`onnxruntime-gpu`) | ~1.2 GB | ~0.6 s / 6s chunk |
-| **4. Speech-to-Text** | `models\models\whisper-base-en\` | `faster-whisper` (`float16` CUDA) | ~0.5 GB | ~0.3 s / 6s chunk |
+| **4. Speech-to-Text** (only without synced lyrics) | `large-v3-turbo` (multilingual; falls back to `models\models\whisper-base-en\`) | `faster-whisper` (`float16` CUDA) | ~1.6 GB | ~1 s / 10s window |
 | **5. Lyric Cleanup & EN/RO MT** | `models\gemma-4-E2B-it-Q4_K_M.gguf` *(or `Hy-MT3-1.8B-Q4_K_M.gguf`)* | `engine\llama-server.exe` (`--port 8080`) | ~2.2–3.4 GB | ~0.25 s / line |
 | **6. Offline Translation Fallback** | `models\en_ro.argosmodel` | `argostranslate` (CPU) | 0 MB | ~0.05 s / line |
 
 ### Critical Asset Notes
-1. **`whisper-base-en` Format:** `C:\AI_Portable\models\models\whisper-base-en\` already contains CTranslate2 weights (`model.bin`, `tokenizer.json`, `vocabulary.txt`). Load it directly via `faster_whisper.WhisperModel(r"C:\AI_Portable\models\models\whisper-base-en", device="cuda", compute_type="float16", local_files_only=True)`.
+1. **Whisper model:** set `WHISPER_MODEL` to a CTranslate2 folder or a faster-whisper model name (`large-v3-turbo` is downloaded on first run). `WHISPER_DEVICE` defaults to `cuda`. `LLM_MODEL_PATH` and `LLAMA_SERVER_URL` override the LLM settings.
 2. **Recommended `llama-server.exe` Launch Command:**
    ```bat
    C:\AI_Portable\engine\llama-server.exe ^
@@ -37,31 +38,24 @@ To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-t
 ## 3. Real-Time Streaming Architecture
 
 ```text
-[DJ Booth Simulator (.wav/.mp3)]
-       │  (Streams 44.1kHz stereo PCM at 1.0x speed)
-       ▼
-┌──────────────────────────────┐
-│    In-Memory Ring Buffer     │
-└──────┬───────────────────────┘
+[DJ Booth Simulator (.wav/.mp3)]  ── playhead at 1.0x
        │
-       ├────────────────────────► [TrackIdentifierWorker (Async)]
-       │                           • Captures first 12s of raw mix
-       │                           • Queries shazamio -> fallback to mutagen tags
-       │                           • Emits `track_detected` WS event
-       │
-       ▼ (6.0s sliding window, 1.5s overlap, every 4.5s)
-[VocalSeparatorWorker] ──► UVR-MDX-NET-Voc_FT.onnx (strips kick/bass)
-       │
-       ▼ (Resampled to 16kHz mono)
-[TranscriberWorker]    ──► faster-whisper (vad_filter=True)
-       │                   • If no speech detected -> emits `stage_status: instrumental`
        ▼
-[TranslatorWorker]     ──► llama-server.exe (POST localhost:8080/v1/chat/completions)
-       │                   • Uses track title/artist + prev 2 lines for context
-       │                   • Outputs structured JSON: {"en": "...", "ro": "..."}
-       │                   • Deduplicates 1.5s overlap window
+[TrackIdentifier]  shazamio (0s, then 30s) -> ID3 tags -> filename
+       │           emits `track_detected`
        ▼
-[WebSocket Broadcast Hub] ──► ws://localhost:8090/ws/v1/live-lyrics?stage_id=main-stage
+[LyricsProvider]   LRCLIB synced lyrics, duration within 5s
+       │
+       ├── found ──► send each line when the playhead reaches it
+       │             (whole song translated ahead, 15 lines per LLM call)
+       │
+       └── not found ──► 10s window / 2s overlap, processed once it has played
+                         UVR vocals -> resample 16k mono -> faster-whisper (any language)
+                         hallucination filter + overlap dedup
+       ▼
+[Translator]       llama-server -> EN + RO; Argos (English sources only) as fallback
+       ▼
+[WebSocket Hub]    ws://localhost:8090/ws/v1/live-lyrics?stage_id=main-stage
 ```
 
 ---
@@ -203,7 +197,9 @@ All server-to-client messages follow a strict discriminated union envelope keyed
       "en": "Oh, sometimes I get a good feeling",
       "ro": "Oh, uneori am un sentiment bun"
     },
-    "latency_ms": 1140
+    "latency_ms": 1140,
+    "lyrics_source": "lrc",
+    "translation_source": "llm"
   }
 }
 ```
@@ -228,10 +224,7 @@ All server-to-client messages follow a strict discriminated union envelope keyed
 When `TranslatorWorker` calls `http://localhost:8080/v1/chat/completions`, use the following system prompt and JSON mode to guarantee deterministic, low-latency bilingual output:
 
 - **System Prompt:**
-  > You are a real-time festival lyric transcriber and translator. You receive noisy speech-to-text output from live music vocals along with the detected song title and artist.
-  > 1. Clean up obvious phonetic transcription errors using the song context, without inventing new verses.
-  > 2. Output natural, singable English (`en`) and Romanian (`ro`) translations.
-  > 3. Respond ONLY with valid JSON: `{"en": "...", "ro": "..."}`.
+  > See `SYSTEM_PROMPT` in `backend/app/services/translator.py`: any source language to EN and RO, JSON only. Reasoning is disabled per request (`enable_thinking: false`).
 
 ---
 

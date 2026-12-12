@@ -6,9 +6,17 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import numpy as np
 
-from app.services import booth_simulator, song_identifier, transcriber, vocal_separator
+from app.services import (
+    booth_simulator,
+    lyrics_provider,
+    song_identifier,
+    transcriber,
+    translator,
+    vocal_separator,
+)
 
 
 class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
@@ -30,19 +38,20 @@ class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 booth_simulator.transcriber,
                 "transcribe",
-                return_value=[{"start": 0, "end": 1, "text": "test lyric"}],
+                return_value=([{"start": 0, "end": 1, "text": "test lyric"}], "en"),
             ) as transcribe,
             patch.object(
                 booth_simulator.translator,
                 "translate_line",
                 new_callable=AsyncMock,
-                return_value={"en": "test lyric", "ro": "vers de test"},
+                return_value={"en": "test lyric", "ro": "vers de test", "source": "llm"},
             ),
         ):
             await self.stage._process_window(0, 1, self.audio)
 
         transcribe.assert_called_once()
-        self.assertTrue(np.allclose(transcribe.call_args.args[0], 1.0))
+        # Resampling rings at the edges; the body must be the untouched mix.
+        self.assertTrue(np.allclose(transcribe.call_args.args[0][100:-100], 1.0, atol=0.01))
         self.assertEqual(self.messages[0]["type"], "lyric_segment")
 
     async def test_reports_transcription_failure_to_attendees(self) -> None:
@@ -96,19 +105,21 @@ class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
 class TranscriberTests(unittest.TestCase):
     def test_retries_on_cpu_when_cuda_inference_cannot_load_cublas(self) -> None:
         class CudaModel:
-            def transcribe(self, path, vad_filter):
+            def transcribe(self, audio, **kwargs):
                 raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
 
         class CpuModel:
-            def transcribe(self, path, vad_filter):
-                return [SimpleNamespace(start=0.0, end=1.0, text="hello")], None
+            def transcribe(self, audio, **kwargs):
+                return (
+                    [SimpleNamespace(start=0.0, end=1.0, text="hello")],
+                    SimpleNamespace(language="en"),
+                )
 
-        cpu_model = CpuModel()
         factory_calls = []
 
         def whisper_model(*args, **kwargs):
             factory_calls.append(kwargs)
-            return cpu_model
+            return CpuModel()
 
         module = types.ModuleType("faster_whisper")
         module.WhisperModel = whisper_model
@@ -119,9 +130,120 @@ class TranscriberTests(unittest.TestCase):
         with patch.dict(sys.modules, {"faster_whisper": module}):
             result = worker.transcribe(np.ones(16_000, dtype=np.float32))
 
-        self.assertEqual(result, [{"start": 0.0, "end": 1.0, "text": "hello"}])
+        self.assertEqual(result, ([{"start": 0.0, "end": 1.0, "text": "hello"}], "en"))
         self.assertEqual(factory_calls[0]["device"], "cpu")
         self.assertEqual(worker._device, "cpu")
+
+    def test_drops_hallucinations(self) -> None:
+        def seg(text, logprob=-0.2, ratio=1.2):
+            return SimpleNamespace(text=text, avg_logprob=logprob, compression_ratio=ratio)
+
+        self.assertFalse(transcriber.is_hallucination(seg("I got a good feeling")))
+        self.assertTrue(transcriber.is_hallucination(seg("Thanks for watching!")))
+        self.assertTrue(transcriber.is_hallucination(seg("oh oh oh oh")))
+        self.assertTrue(transcriber.is_hallucination(seg("mumble", logprob=-1.5)))
+        self.assertTrue(transcriber.is_hallucination(seg("loop", ratio=3.0)))
+
+
+class DedupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_overlap_repeat_is_dropped_but_a_later_chorus_is_kept(self) -> None:
+        stage = booth_simulator.BoothStage("test-stage", AsyncMock())
+        translation = {"en": "a", "ro": "b", "source": "llm"}
+        await stage._emit_line(6.0, 9.0, "Un sentiment bun", "ro", translation, "asr", 0.0)
+
+        self.assertTrue(stage._is_duplicate(8.0, 9.5, "un sentiment bun!"))
+        self.assertTrue(stage._is_duplicate(7.0, 9.0, "bun"))
+        self.assertFalse(stage._is_duplicate(30.0, 33.0, "Un sentiment bun"))
+
+    def test_normalize_keeps_non_latin_text(self) -> None:
+        self.assertEqual(booth_simulator._normalize("Привет, мир!"), "привет мир")
+
+
+class SyncedLyricsTests(unittest.IsolatedAsyncioTestCase):
+    def test_parses_lrc_with_gaps_and_repeated_stamps(self) -> None:
+        lines = lyrics_provider.parse_lrc(
+            "[ar:x]\n[00:10.00][00:30.00] chorus\n[00:20.50]\n[09:00.00] past the end", 40.0
+        )
+        self.assertEqual(
+            [(ln["start"], ln["end"], ln["text"]) for ln in lines],
+            [(10.0, 20.5, "chorus"), (20.5, 30.0, ""), (30.0, 40.0, "chorus")],
+        )
+
+    async def test_rejects_lyrics_of_a_different_length(self) -> None:
+        item = {"duration": 200, "syncedLyrics": "[00:01.00] hi"}
+
+        def handler(request):
+            is_search = request.url.path.endswith("/search")
+            return httpx.Response(200, json=[item] if is_search else item)
+
+        real = httpx.AsyncClient
+        fake = lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+        with patch.object(lyrics_provider.httpx, "AsyncClient", fake):
+            self.assertEqual(await lyrics_provider.fetch_synced_lyrics("T", "A", 260.0), [])
+            self.assertEqual(
+                (await lyrics_provider.fetch_synced_lyrics("T", "A", 202.0))[0]["text"], "hi"
+            )
+
+    async def test_sends_synced_lines_without_running_whisper(self) -> None:
+        messages = []
+
+        async def broadcast(stage_id, message):
+            messages.append(message)
+
+        stage = booth_simulator.BoothStage("test-stage", broadcast)
+        track = {"track_id": "shz_1", "title": "T", "artist": "A", "source": "shazamio"}
+        lrc = [{"start": 0.0, "end": 0.05, "text": "salut"}]
+        with (
+            patch.object(booth_simulator, "identify_track", AsyncMock(return_value=track)),
+            patch.object(booth_simulator, "fetch_synced_lyrics", AsyncMock(return_value=lrc)),
+            patch.object(
+                booth_simulator.translator,
+                "translate_batch",
+                AsyncMock(return_value=("ro", {0: {"en": "hi", "ro": "salut", "source": "llm"}})),
+            ),
+            patch.object(
+                booth_simulator.translator,
+                "translate_line",
+                AsyncMock(return_value={"en": "hi", "ro": "salut", "source": "llm"}),
+            ),
+            patch.object(booth_simulator.transcriber, "transcribe") as transcribe,
+        ):
+            await stage.start(np.zeros((1, 4410), dtype=np.float32), 44_100, "t.mp3", 1.0)
+            await stage._task
+
+        transcribe.assert_not_called()
+        line = next(m for m in messages if m["type"] == "lyric_segment")["payload"]
+        self.assertEqual((line["lyrics_source"], line["translations"]["en"]), ("lrc", "hi"))
+        self.assertEqual(messages[-1]["payload"]["state"], "stopped")
+
+
+class TranslatorTests(unittest.IsolatedAsyncioTestCase):
+    def test_parses_fenced_json(self) -> None:
+        reply = 'Sure!\n```json\n{"en": "a", "ro": "b"}\n``` done'
+        self.assertEqual(translator.parse_json(reply), {"en": "a", "ro": "b"})
+
+    async def test_batch_maps_lines_and_skips_incomplete_ones(self) -> None:
+        worker = translator.Translator()
+        reply = {
+            "language": "ES",
+            "lines": [{"i": 0, "en": "a", "ro": "b"}, {"i": 1, "en": "c"}, {"i": 9, "en": "x", "ro": "y"}],
+        }
+        with patch.object(worker, "_chat", AsyncMock(return_value=reply)):
+            language, done = await worker.translate_batch(["uno", "dos"], "T", "A")
+
+        self.assertEqual(language, "es")
+        self.assertEqual(done, {0: {"en": "a", "ro": "b", "source": "llm"}})
+
+    async def test_llm_down_never_fakes_a_translation(self) -> None:
+        worker = translator.Translator()
+        with (
+            patch.object(worker, "_chat", AsyncMock(side_effect=httpx.ConnectError("down"))),
+            patch.object(worker, "_ensure_argos") as argos,
+        ):
+            result = await worker.translate_line("hola", "T", "A", language="es")
+
+        argos.assert_not_called()
+        self.assertEqual(result, {"en": "", "ro": "", "source": "none"})
 
 
 class VocalSeparatorTests(unittest.TestCase):

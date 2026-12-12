@@ -20,6 +20,13 @@ When mounting the Stage Live Lyrics component:
 - Reconnect WebSockets using exponential backoff: `1s -> 2s -> 4s -> max 10s`.
 - Send `"ping"` text frames as a heartbeat; the server replies `"pong"`.
 
+## Lyric Segment Fields
+- `lyrics_source`: `lrc` (real synced lyrics, on time) or `asr` (speech-to-text; arrives up to
+  about 10s plus processing after it was sung).
+- `translation_source`: `llm`, `argos` or `none`. With `none`, `translations.en` / `ro` may be empty:
+  show `raw_transcript`.
+- `detected_language`: ISO 639-1 code, or `und` when unknown.
+
 ## 4. Track Transitions
 When a `track_detected` event arrives with a new `payload.track_id`:
 - Update the Now Playing header (title, artist, cover art, source badge).
