@@ -405,9 +405,9 @@
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Prag Încredere / Sensibilitate</span>
-                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.22</span>
+                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.24</span>
               </div>
-              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.22" class="w-full accent-indigo-500" />
+              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.24" class="w-full accent-indigo-500" />
             </div>
 
             <div>
@@ -421,9 +421,9 @@
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Densitate Minimă Contrast</span>
-                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">18</span>
+                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">20</span>
               </div>
-              <input id="slider-contrast" type="range" min="4" max="70" step="1" value="18" class="w-full accent-amber-500" />
+              <input id="slider-contrast" type="range" min="4" max="70" step="1" value="20" class="w-full accent-amber-500" />
             </div>
 
             <div>
@@ -1083,8 +1083,11 @@
       const responseMap = new Float32Array(gw * gh);
       const radiusMap = new Float32Array(gw * gh);
 
-      // Prag calibrat pe contrast local + sensibilitate
-      const effectiveThreshold = Math.max(5, minContrast * (0.55 + confThresh * 0.95));
+      // Prag de bază calibrat pe contrast local + sensibilitate (identic pentru mulțimi dense)
+      const baseThreshold = Math.max(5, minContrast * (0.55 + confThresh * 0.95));
+      const candidateScores = [];
+      let highEnergyCells = 0;
+      const totalEvalCells = Math.max(1, (gw - 10) * (gh - 10));
 
       for (let gy = 5; gy < gh - 5; gy++) {
         const y = gy * gridStep;
@@ -1153,12 +1156,26 @@
           const meanContrast = (d[0] + d[1] + d[2] + d[3] + d[4] + d[5] + d[6] + d[7]) * 0.125;
           const blobScore = 0.65 * minAxisContrast + 0.35 * meanContrast;
 
-          if (blobScore >= effectiveThreshold) {
+          if (blobScore >= 24) highEnergyCells++;
+
+          if (blobScore >= baseThreshold) {
             const cellIdx = gy * gw + gx;
             responseMap[cellIdx] = blobScore;
             radiusMap[cellIdx] = pSize;
+            candidateScores.push(blobScore);
           }
         }
+      }
+
+      // Calibrare adaptivă pentru scene aerisite (puțini oameni pe iarbă/pământ/garduri metalice):
+      // Dacă < 6% din cadru are energie ridicată, ridicăm pragul peste zgomotul de fond al solului.
+      // În mulțimile dense (>= 6%), păstrăm exact baseThreshold ca să nu pierdem oameni.
+      let effectiveThreshold = baseThreshold;
+      const highEnergyRatio = highEnergyCells / totalEvalCells;
+      if (highEnergyRatio < 0.06 && candidateScores.length > 20) {
+        candidateScores.sort((a, b) => a - b);
+        const p65 = candidateScores[Math.floor(candidateScores.length * 0.65)];
+        effectiveThreshold = Math.max(baseThreshold, p65 * 1.32, 21.5);
       }
 
       // Extragere strictă de maxime locale 2D (o singură detecție per persoană)
@@ -1169,10 +1186,10 @@
         for (let gx = 5; gx < gw - 5; gx++) {
           const idx = gy * gw + gx;
           const val = responseMap[idx];
-          if (val <= 0) continue;
+          if (val < effectiveThreshold) continue;
 
           const pSize = radiusMap[idx];
-          const supCells = Math.max(1, Math.round((pSize * 0.62) / gridStep));
+          const supCells = Math.max(1, Math.round((pSize * 0.65) / gridStep));
 
           let isPeak = true;
           for (let dy = -supCells; dy <= supCells && isPeak; dy++) {
@@ -1254,18 +1271,23 @@
           for (const p of preds) {
             if (p.class !== 'person') continue;
             const [bx, by, bw, bh] = p.bbox;
+            // Elimină casetele uriașe halucinate de COCO-SSD pe cadre aeriene
+            if (bw > CANVAS_W * 0.18 || bh > CANVAS_H * 0.25) continue;
+
             const x1 = sx + bx;
             const y1 = sy + by;
             const x2 = x1 + bw;
             const y2 = y1 + bh;
             const aspect = bw / Math.max(bh, 1);
+            const realisticFallenSize = bw >= 14 && bw <= 75 && bh >= 8 && bh <= 42 && aspect > 1.55;
+
             rawAll.push({
               track_id: `${cam.id}_sahi_${tid++}`,
               bbox: [x1, y1, x2, y2],
               foot_point: [(x1 + x2) * 0.5, y2],
               confidence: p.score,
               aspect_ratio: aspect,
-              is_fallen: aspect > 1.45,
+              is_fallen: realisticFallenSize,
               source_detector: 'SAHI-Neural',
             });
           }
@@ -1280,19 +1302,24 @@
       const preds = await state.cocoModel.detect(sourceCanvas, 100, confThresh);
       let tid = 1;
       return preds
-        .filter((p) => p.class === 'person')
+        .filter((p) => {
+          if (p.class !== 'person') return false;
+          const [, , bw, bh] = p.bbox;
+          return bw <= CANVAS_W * 0.22 && bh <= CANVAS_H * 0.30;
+        })
         .map((p) => {
           const [x1, y1, bw, bh] = p.bbox;
           const x2 = x1 + bw;
           const y2 = y1 + bh;
           const aspect = bw / Math.max(bh, 1);
+          const realisticFallenSize = bw >= 16 && bw <= 90 && bh >= 10 && bh <= 50 && aspect > 1.55;
           return {
             track_id: `${cam.id}_coco_${tid++}`,
             bbox: [x1, y1, x2, y2],
             foot_point: [(x1 + x2) * 0.5, y2],
             confidence: p.score,
             aspect_ratio: aspect,
-            is_fallen: aspect > 1.45,
+            is_fallen: realisticFallenSize,
             source_detector: 'COCO-SSD',
           };
         });
