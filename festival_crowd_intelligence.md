@@ -1,10 +1,10 @@
 # Festival Crowd Intelligence — Documentație Arhitecturală & Istoric Dezvoltare
 
-Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence (`festival_crowd_heatmap_fix.html`) — un sistem 100% web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V7.7).
+Acest document centralizează arhitectura actualizată a platformei Festival Crowd Intelligence — din V8.0 împărțită în `frontend/index.html` și un backend Python/FastAPI (`backend/`), inițial un sistem web-based de Machine Vision, Spatial Analytics și Crowd Control pentru monitorizarea în timp real a festivalurilor, precum și evoluția completă a versiunilor (V1.0 → V8.0).
 
 ## 1. Scopul Sistemului & Modulele Operaționale Acoperite
 
-Platforma procesează fluxuri video (.mp4, .webm) și imagini aeriene/statice (.png, .jpg, .webp) direct în browser, acoperind următoarele funcționalități:
+Platforma procesează fluxuri video și imagini aeriene/statice. Browserul redă și eșantionează sursele, iar serverul detectează persoanele și calculează telemetria. Funcționalități acoperite:
 
 Monitorizarea Cozilor la Baruri și Magazine (#1 — Queue Intelligence):
 
@@ -33,7 +33,7 @@ Alerte Automate la Detectarea Anomaliilor (#8):
 
 Marchează posibile posturi orizontale pe baza proporțiilor detecției și afișează incidentul declanșat manual în demo. Staționarea rămâne o estimare în telemetrie.
 
-## 2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V7.7)
+## 2. Istoricul Actualizărilor și Evoluția Arhitecturală (V1.0 → V8.0)
 
 ### Versiunea 1.0 — Arhitectura Python Decuplată & Sandbox Streamlit
 
@@ -163,27 +163,38 @@ Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt proce
 - **Încărcare video mai robustă.** Câmpul de upload acceptă orice imagine sau video, inclusiv `.mov`, `.m4v`, `.mkv` și `.avi`. Când sistemul nu raportează tipul fișierului, aplicația îl identifică după extensie. Același fișier poate fi încărcat din nou, de exemplu după **Reset Demo**. Dacă browserul nu poate reda videoclipul (de exemplu HEVC/H.265), sub **Upload Feed** apare un mesaj care recomandă conversia în MP4 (H.264) sau WebM. Pentru o cameră fără poziție și acoperire pe hartă, eticheta feed-ului indică pașii lipsă.
 - Captura periodică a cadrelor video la aproximativ **650 ms** rămâne neschimbată.
 
+### Versiunea 8.0 — Frontend și backend separate (Python / FastAPI)
+
+- **Structură.** `frontend/index.html` conține interfața: harta 2D/3D, heatmap-ul, calibrarea, upload-ul și simularea demo. `backend/` conține API-ul FastAPI, detecția YOLO, filtrele, proiecția, calibrarea, agregarea și salvarea configurației. Pornire: `uvicorn main:app`, din `backend/`. Instrucțiunile complete sunt în `README.md`.
+- **Detecția pe server.** COCO-SSD și detectorul geometric P2P-Blob din browser au fost eliminate. Serverul folosește YOLO (Ultralytics, implicit `yolo11n.pt`) în patru moduri: **Automat** (cadru complet + decupaje 2×2), **Cadru complet**, **SAHI 3×3** și **SAHI 4×4**. Detecțiile din decupaje se adaugă doar dacă nu dublează o persoană găsită în cadrul complet. Pragul de încredere rămâne reglabil per cameră.
+- **Ritmul de 650 ms se păstrează.** Pentru fiecare cameră video activă, browserul trimite un cadru JPEG 960×640 la cel puțin 650 ms, cu cel mult o cerere în curs per cameră. O imagine statică se trimite o singură dată și din nou doar la schimbarea setărilor detectorului. Camerele demo trimit casetele simulate la `/detections`, fără imagini.
+- **Configurația stă pe server.** Browserul încarcă camerele și setările la pornire și trimite fiecare modificare (verificare la 400 ms). Serverul validează datele, le salvează în `data/state.json` și recalculează ultimele detecții după orice schimbare de contur sau de acoperire, fără cadru nou. Reperele de calibrare se trimit odată cu camera. Serverul rezolvă calibrarea și întoarce poziția, direcția, înclinarea, înălțimea, FOV-ul și acoperirea.
+- **Telemetria în timp real.** Serverul transmite telemetria prin WebSocket (`/ws/telemetry`) după fiecare actualizare. Dacă WebSocket-ul cade, frontend-ul o citește prin `GET /api/telemetry` și se reconectează automat.
+- **Integrare.** `create_router()` se poate include într-o altă aplicație FastAPI, cu prefix. Frontend-ul primește adresa backend-ului prin `window.FCI_API_BASE`. Un detector extern poate trimite casetele direct la `/api/cameras/{id}/detections`.
+- **Stare.** Badge-ul din antet arată conexiunea cu backend-ul. Panoul detectorului arată timpul de inferență pe server sau eroarea, de exemplu „Ultralytics nu este instalat”.
+
 ## 3. Arhitectura & Pipeline-ul Matematic Curent
 
 **Redare și eșantionare video**
 
-Pentru video, `mainLoop` randează preview-ul, iar `captureVideoSamples` copiază periodic cadrul curent al fiecărei camere active. `analyzeCameras` preia cadrul din așteptare, iar `detectVideoSample` aplică setările detectorului acelei camere. Rezultatul este publicat după analiză, în timp ce playerul poate continua redarea. În pauză, aplicația nu reanalizează periodic cadrul înghețat.
+În browser, `mainLoop` randează preview-ul la 30 FPS, iar `feedCameras` trimite periodic cadrul curent al fiecărei camere active la `POST /api/cameras/{id}/frame` (cel puțin 650 ms între cadre, o cerere în curs per cameră). Playerul continuă redarea cât timp serverul analizează. În pauză nu se trimit cadre noi. Rezultatul ajunge înapoi prin WebSocket.
 
-Fluxul de mai jos se aplică fiecărui cadru selectat pentru analiză.
+Fluxul de mai jos rulează pe server (`backend/fci/`).
 
-**Detecția persoanelor** (`processCameraFrame`, `detectPhoto`)
 
-Procesarea citește modelul și parametrii din setările camerei care furnizează cadrul. În modul hibrid, combină detectorul P2P-Blob (izotropie pe 4 axe și gradient de perspectivă) cu inferența neuronală incrementală SAHI (COCO-SSD), cu fuziune prin NMS spațial. Pentru fotografii în modurile Automat și Apropiere, aplicația combină detecțiile COCO-SSD de la mai multe scări și folosește estimarea geometrică filtrată când trecerile neurale nu produc detecții.
+**Detecția persoanelor** (`detector.py` → `YoloDetector.detect`)
 
-**Filtrarea zonei mulțimii** (`cam.videoIncludePolygon`)
+Serverul citește modelul și pragul din setările camerei. YOLO rulează pe cadrul complet și, în funcție de mod, pe decupaje suprapuse. Persoanele tăiate de marginile interne ale decupajelor sunt preluate din cadrul complet, iar dublurile sunt eliminate după suprapunere.
+
+**Filtrarea zonei mulțimii** (`video_include_polygon`, în `pipeline.py` → `process_camera`)
 
 Când filtrul ROI este activ și există un contur salvat, aplicația verifică mai întâi dacă punctul de contact cu solul al detecției se află în poligonul trasat pe feed.
 
-Filtrare Manuală a Structurilor (cam.exclusionZones):
+Filtrare Manuală a Structurilor (`exclusion_zones`):
 
 Verifică prin algoritmul Ray-Casting (pointInPolygon) dacă foot_point sau centrul bbox se află într-un poligon de excepție definit de operator. Dacă da, detecția este ignorată.
 
-Proiecție pe hartă (camToMap):
+Proiecție pe hartă (`geometry.py` → `Projector.to_map`):
 
 După calibrarea prin repere, punctul de contact este proiectat prin modelul fizic al camerei (poziție, azimut, înclinare, înălțime, FOV), cu limită la distanța maximă. Fără repere se folosește omografia. Pentru un fișier încărcat, matricea este calculată automat din colțurile cadrului și dreptunghiul care încadrează acoperirea trasată pe hartă. Camerele presetate folosesc proiecția inițială până când operatorul salvează un nou contur. Transformă punctul de contact cu solul $(x_{\text{foot}}, y_{\text{foot}})$ în coordonate pe harta 2D prin matricea $3 \times 3$ a camerei:
 
@@ -192,11 +203,11 @@ $$\begin{bmatrix} u' \\ v' \\ w \end{bmatrix} = H \cdot \begin{bmatrix} x_{\text
 
 Filtrare Limite Hartă (FOV Clipping):
 
-Verifică dacă $(X_{\text{map}}, Y_{\text{map}})$ aparține poligonului cam.fovPolygonMap.
+Verifică dacă $(X_{\text{map}}, Y_{\text{map}})$ aparține poligonului `fov_polygon_map`.
 
-Agregare Globală & Randare Heatmap (aggregateGlobalTelemetry & drawThermalHeatmap):
+Agregare Globală (server, `pipeline.py` → `aggregate`) & Randare Heatmap (browser, `drawThermalHeatmap`):
 
-Agregă detecțiile proiectate ale camerelor active în telemetria globală. Heatmap-ul însumează detecțiile din jurul fiecărei celule, apoi netezește contururile printr-un filtru Gaussian separabil. Culorile folosesc maximul global al cadrului și o referință minimă de 12 detecții pentru capătul roșu al paletei.
+Serverul agregă detecțiile proiectate ale camerelor active în telemetria globală. În browser, heatmap-ul însumează detecțiile din jurul fiecărei celule, apoi netezește contururile printr-un filtru Gaussian separabil. Culorile folosesc maximul global al cadrului și o referință minimă de 12 detecții pentru capătul roșu al paletei.
 
 ### Exemplu de telemetrie globală
 
@@ -260,10 +271,12 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
 
 ## 4. Ghid Rapid de Utilizare pentru Operator
 
+0. **Pornește backend-ul** (`uvicorn main:app`, din `backend/`) și deschide adresa serverului în browser. Badge-ul din antet trebuie să arate „Backend conectat”.
+
 1. **Alege sau adaugă camera.** Apasă **Adaugă Cameră**, apoi dă click pe locul unde este montată, direct pe Harta Main Festival. Pentru o cameră existentă, selectează-i tabul și apasă **Plasează camera** deasupra hărții.
 2. **Trasează acoperirea.** După plasarea unei camere noi, marchează minimum trei puncte pe conturul zonei vizibile și apasă **Salvează acoperirea**. Pentru a edita acest contur ulterior, selectează camera și apasă **Desenează acoperirea**.
 3. **Încarcă imaginea sau videoclipul.** Apasă **Upload Feed**. Aplicația proiectează automat colțurile cadrului în zona configurată pe hartă. Dacă sub buton apare un avertisment de codec, convertește videoclipul în MP4 (H.264) sau WebM și încarcă-l din nou. Pentru video, eticheta **analiză la … s** indică momentul la care au fost calculate punctele și numărătoarea afișate.
 4. **Delimitează mulțimea pe feed.** În **Zonă de interes (ROI) → Desenează limitele**, marchează cel puțin trei puncte pe conturul mulțimii și apasă **Salvează**. Folosește **Șterge limitele** pentru a elimina conturul sau debifează **Activ** pentru a suspenda filtrul ROI.
 5. **Configurează excepțiile sau cozile, dacă ai nevoie.** Folosește **Desenează Excepție** pentru obstacole și **+ Zonă de coadă** pentru monitorizarea unei cozi.
-6. **Ajustează detectorul camerei selectate.** Pentru fotografii cu persoane apropiate și îndepărtate în același cadru, folosește **Automat pentru fotografii** sau **Apropiere · Prioritate COCO-SSD**. Verifică mesajul din panou pentru a vedea dacă se folosește estimarea geometrică. Sensibilitatea, dimensiunea în pixeli și contrastul se reglează separat pentru fiecare cameră.
+6. **Ajustează detectorul camerei selectate.** Pentru mulțimi îndepărtate, alege **SAHI 3×3** sau **SAHI 4×4**. Pentru persoane apropiate, **Cadru complet** e mai rapid. Pragul de încredere se reglează separat pentru fiecare cameră. Panoul arată timpul de inferență pe server.
 7. **Verifică heatmap-ul.** Activează **Limite camere și ROI** ca să vezi contururile pe harta globală. Reglează **Rază numărare** și **Intensitate** după nevoie.
