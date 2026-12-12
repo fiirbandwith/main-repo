@@ -260,7 +260,7 @@ export default function LiveMusicConsole() {
         <h2>Coada scenei · {orderedItems.length} piese</h2>
         {orderedItems.length ? (
           <ol className="feature-list">
-            {orderedItems.map((item) => (
+            {orderedItems.map((item, index) => (
               <li className="feature-list-item" key={item.id}>
                 <span>
                   <strong>{index + 1}. {item.filename}</strong>
