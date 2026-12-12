@@ -828,6 +828,11 @@
         cachedSahiTiles: [],
         detectionSignature: '',
         lastVideoTime: null,
+        lastVideoCaptureAt: null,
+        lastCapturedVideoTime: null,
+        lastAnalyzedVideoTime: null,
+        videoSampleCanvas: null,
+        pendingVideoSample: null,
         sourceRevision: 0,
       };
       cam.offscreenCanvas.width = CANVAS_W;
@@ -1541,6 +1546,10 @@
       cam.sourceRevision++;
       cam.detectionSignature = '';
       cam.lastVideoTime = null;
+      cam.lastVideoCaptureAt = null;
+      cam.lastCapturedVideoTime = null;
+      cam.lastAnalyzedVideoTime = null;
+      cam.pendingVideoSample = null;
       cam.dwellMap.clear();
       cam.cachedStaticRawTracks = null;
       cam.imageDetectorMode = null;
@@ -1554,7 +1563,25 @@
       cam.lastAnomalies = [];
     }
 
+    async function detectVideoSample(cam, ctx, settings, sourceRevision) {
+      const { modelType, confThresh, personSizePx, minContrast } = settings;
+      if (modelType === 'dense_p2p') {
+        return detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+      }
+
+      const gridSize = modelType === 'sahi_4x4' ? 4 : modelType === 'hybrid_sahi' ? 3 : 1;
+      const neural = await detectWithSahiTiled(cam.offscreenCanvas, gridSize, confThresh);
+      if (cam.sourceRevision !== sourceRevision) return null;
+      if (modelType === 'sahi_4x4') return mergePhotoPersonDetections(neural);
+      if (modelType === 'single_pass') return neural;
+      const dense = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+      return runSpatialNMS([...neural, ...dense], 0.42, Math.max(4, personSizePx * 0.55));
+    }
+
     async function processCameraFrame(cam, dt, runNeuralThisTick = true) {
+      const isVideo = cam.sourceMode === 'video';
+      const sample = isVideo ? cam.pendingVideoSample : null;
+      if (isVideo && !sample) return;
       const ctx = cam.offscreenCanvas.getContext('2d');
       const settings = { ...cam.detectorSettings };
       const { modelType: selectedModel, confThresh, personSizePx, minContrast } = settings;
@@ -1563,11 +1590,14 @@
       const signature = `${selectedModel}_${confThresh}_${personSizePx}_${minContrast}_${state.tfReady}`;
       if (cam.detectionSignature && cam.detectionSignature !== signature) resetCameraDetections(cam);
 
-      if (cam.sourceMode === 'video') {
-        if (cam.videoEl.readyState < 2 || cam.videoEl.seeking) return;
-        const videoTime = cam.videoEl.currentTime;
-        if (cam.lastVideoTime !== null && videoTime < cam.lastVideoTime) resetCameraDetections(cam);
-        cam.lastVideoTime = videoTime;
+      if (sample) {
+        const previousTime = cam.lastVideoTime;
+        if (previousTime !== null && sample.mediaTime < previousTime) resetCameraDetections(cam);
+        dt = previousTime !== null && sample.mediaTime > previousTime ? sample.mediaTime - previousTime : 0;
+        cam.lastVideoTime = sample.mediaTime;
+        cam.lastVideoCaptureAt = sample.capturedAt;
+        cam.lastCapturedVideoTime = sample.mediaTime;
+        cam.pendingVideoSample = null;
       }
 
       cam.detectionSignature = signature;
@@ -1595,47 +1625,50 @@
           cam.lastRawTracks = cam.cachedStaticRawTracks.map((t) => ({ ...t }));
         }
       } else {
-        let incidentBox = null;
-        if (cam.sourceMode === 'video') {
-          ctx.drawImage(cam.videoEl, 0, 0, CANVAS_W, CANVAS_H);
-        } else {
-          incidentBox = renderCameraDemoFrame(cam, ctx, dt);
-        }
-
         let combinedDetections = [];
 
-        if (modelType === 'hybrid_sahi') {
-          if (runNeuralThisTick && state.tfReady) {
-            const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh, cam.sahiTileCursor++);
-            if (cam.sourceRevision !== sourceRevision) return;
-            cam.cachedSahiTracks = tileDets;
-          }
-          const p2pDets = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
-          combinedDetections = runSpatialNMS([...cam.cachedSahiTracks, ...p2pDets], 0.42, Math.max(4, personSizePx * 0.55));
-        } else if (modelType === 'sahi_4x4') {
-          if (runNeuralThisTick && state.tfReady) {
-            const tileIndex = cam.sahiTileCursor++ % 16;
-            const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, tileIndex);
-            if (cam.sourceRevision !== sourceRevision) return;
-            // Fiecare tile își înlocuiește rezultatul, inclusiv atunci când devine gol.
-            cam.cachedSahiTiles[tileIndex] = tileDets;
-            cam.cachedSahiTracks = runSpatialNMS(cam.cachedSahiTiles.flat(), 0.45, 5);
-          }
-          combinedDetections = cam.cachedSahiTracks;
-        } else if (modelType === 'dense_p2p') {
-          combinedDetections = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+        if (sample) {
+          ctx.drawImage(cam.videoSampleCanvas, 0, 0);
+          combinedDetections = await detectVideoSample(cam, ctx, settings, sourceRevision);
+          if (combinedDetections === null || cam.sourceRevision !== sourceRevision) return;
+          cam.lastAnalyzedVideoTime = sample.mediaTime;
         } else {
-          if (runNeuralThisTick && state.tfReady) {
-            const detections = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, 0);
-            if (cam.sourceRevision !== sourceRevision) return;
-            cam.cachedSahiTracks = detections;
-          }
-          combinedDetections = cam.cachedSahiTracks;
-        }
+          const incidentBox = renderCameraDemoFrame(cam, ctx, dt);
 
-        if (incidentBox) {
-          const incident = { bbox: incidentBox, score: 1, source: 'Demo-Incident' };
-          combinedDetections = runSpatialNMS([incident, ...combinedDetections], 0.42, Math.max(4, personSizePx * 0.55));
+          if (modelType === 'hybrid_sahi') {
+            if (runNeuralThisTick && state.tfReady) {
+              const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh, cam.sahiTileCursor++);
+              if (cam.sourceRevision !== sourceRevision) return;
+              cam.cachedSahiTracks = tileDets;
+            }
+            const p2pDets = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+            combinedDetections = runSpatialNMS([...cam.cachedSahiTracks, ...p2pDets], 0.42, Math.max(4, personSizePx * 0.55));
+          } else if (modelType === 'sahi_4x4') {
+            if (runNeuralThisTick && state.tfReady) {
+              const tileIndex = cam.sahiTileCursor++ % 16;
+              const tileDets = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, tileIndex);
+              if (cam.sourceRevision !== sourceRevision) return;
+              // Fiecare tile își înlocuiește rezultatul, inclusiv atunci când devine gol.
+              cam.cachedSahiTiles[tileIndex] = tileDets;
+              cam.cachedSahiTracks = runSpatialNMS(cam.cachedSahiTiles.flat(), 0.45, 5);
+            }
+            combinedDetections = cam.cachedSahiTracks;
+          } else if (modelType === 'dense_p2p') {
+            combinedDetections = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+          } else {
+            if (runNeuralThisTick && state.tfReady) {
+              const detections = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, 0);
+              if (cam.sourceRevision !== sourceRevision) return;
+              cam.cachedSahiTracks = detections;
+            }
+            combinedDetections = cam.cachedSahiTracks;
+          }
+
+          if (incidentBox) {
+            const incident = { bbox: incidentBox, score: 1, source: 'Demo-Incident' };
+            combinedDetections = runSpatialNMS([incident, ...combinedDetections], 0.42, Math.max(4, personSizePx * 0.55));
+          }
+
         }
 
         cam.lastRawTracks = combinedDetections.map((d, idx) => {
@@ -2315,7 +2348,11 @@
       const mCtx = mCanvas.getContext('2d');
 
       document.getElementById('cc-video-header').textContent = `Feed Input: ${cam.name} (${cam.location})`;
-      document.getElementById('cc-video-stats').textContent = `${cam.lastValidPoints2D.length} valide / ${cam.lastClippedCount} excluse`;
+      const sampleLabel = cam.sourceMode === 'video'
+        ? (cam.lastAnalyzedVideoTime === null ? ' · așteaptă analiza' : ` · analiză la ${cam.lastAnalyzedVideoTime.toFixed(2)} s`)
+        : '';
+      document.getElementById('cc-video-stats').textContent =
+        `${cam.lastValidPoints2D.length} valide / ${cam.lastClippedCount} excluse${sampleLabel}`;
       document.getElementById('cc-map-header').textContent = `Editor Limite Hartă: ${cam.id}`;
       const { modelType } = cam.detectorSettings;
       const mode = cam.sourceMode === 'image' ? cam.imageDetectorMode ?? modelType : modelType;
@@ -2341,7 +2378,12 @@
       }
 
       // --- STÂNGA: FEED INPUT AL CAMEREI SELECTATE ---
-      vCtx.drawImage(cam.offscreenCanvas, 0, 0, CANVAS_W, CANVAS_H);
+      if (cam.sourceMode === 'video') {
+        if (cam.videoEl.readyState >= 2) vCtx.drawImage(cam.videoEl, 0, 0, CANVAS_W, CANVAS_H);
+        else vCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      } else {
+        vCtx.drawImage(cam.offscreenCanvas, 0, 0, CANVAS_W, CANVAS_H);
+      }
 
       // Mascare & contur pentru Secțiunea Monitorizată pe Feed-ul Video (dacă este activă)
       if (cam.clipToVideo && cam.videoIncludePolygon && cam.videoIncludePolygon.length >= 3) {
@@ -3409,53 +3451,80 @@
 
     /**
      * ============================================================================
-     * 8. BUCLĂ PRINCIPALĂ (STABILIZATĂ LA 30 FPS FLUID)
+     * 8. REDARE LA 30 FPS ȘI ANALIZĂ VIDEO PERIODICĂ
      * ============================================================================
      */
     const TARGET_FRAME_MS = 1000 / 30;
+    const VIDEO_SAMPLE_INTERVAL_MS = 650;
 
-    async function mainLoop(now) {
-      requestAnimationFrame(mainLoop);
+    function captureVideoSamples(now) {
+      for (const cam of state.cameras) {
+        if (!cam.enabled || cam.sourceMode !== 'video') continue;
+        const video = cam.videoEl;
+        if (video.readyState < 2 || video.seeking || video.currentTime === cam.lastCapturedVideoTime) continue;
+        if (cam.lastVideoCaptureAt !== null &&
+            (!state.isPlaying || now - cam.lastVideoCaptureAt < VIDEO_SAMPLE_INTERVAL_MS)) continue;
 
-      const elapsedSinceRender = now - state.lastRenderTime;
-      if (state.isProcessingFrame || elapsedSinceRender < TARGET_FRAME_MS - 1.5) {
-        return;
+        if (!cam.videoSampleCanvas) {
+          cam.videoSampleCanvas = document.createElement('canvas');
+          cam.videoSampleCanvas.width = CANVAS_W;
+          cam.videoSampleCanvas.height = CANVAS_H;
+        }
+        cam.videoSampleCanvas.getContext('2d').drawImage(video, 0, 0, CANVAS_W, CANVAS_H);
+        cam.lastVideoCaptureAt = now;
+        cam.lastCapturedVideoTime = video.currentTime;
+        // Păstrăm doar cel mai recent cadru în așteptare dacă analiza durează mai mult.
+        cam.pendingVideoSample = { capturedAt: now, mediaTime: video.currentTime };
       }
+    }
 
-      const dt = Math.min(Math.max(elapsedSinceRender / 1000, 0.016), 0.1);
-      state.lastRenderTime = now;
-      state.fpsSmoothed = state.fpsSmoothed * 0.88 + (1 / dt) * 0.12;
-
+    async function analyzeCameras(dt) {
       const t0 = performance.now();
-
-      const activeCams = state.cameras.filter((c) => c.enabled);
+      const activeCams = state.cameras.filter((cam) => cam.enabled);
+      const videoCams = activeCams.filter((cam) => cam.sourceMode === 'video');
+      const otherCams = activeCams.filter((cam) => cam.sourceMode !== 'video');
       const neuralCams = activeCams.filter((cam) =>
-        cam.sourceMode !== 'image' && cam.detectorSettings.modelType !== 'dense_p2p');
+        cam.sourceMode === 'demo' && cam.detectorSettings.modelType !== 'dense_p2p');
       const neuralTargetCam =
         neuralCams.length > 0 ? neuralCams[state.camRoundRobinIdx % neuralCams.length] : null;
       state.camRoundRobinIdx++;
 
       state.isProcessingFrame = true;
       try {
-        for (const cam of activeCams) {
+        for (const cam of [...videoCams, ...otherCams]) {
           if (!cam.enabled || !state.cameras.includes(cam)) continue;
+          const videoSamplePending = cam.sourceMode === 'video' && cam.pendingVideoSample;
           await processCameraFrame(cam, dt, cam === neuralTargetCam);
+          if (videoSamplePending) aggregateGlobalTelemetry();
         }
+        aggregateGlobalTelemetry();
+        state.lastInferenceMs = performance.now() - t0;
       } finally {
         state.isProcessingFrame = false;
       }
+    }
 
-      aggregateGlobalTelemetry();
-      state.lastInferenceMs = performance.now() - t0;
+    function mainLoop(now) {
+      requestAnimationFrame(mainLoop);
 
+      const elapsedSinceRender = now - state.lastRenderTime;
+      if (elapsedSinceRender < TARGET_FRAME_MS - 1.5) return;
+
+      const dt = Math.min(Math.max(elapsedSinceRender / 1000, 0.016), 0.1);
+      state.lastRenderTime = now;
+      state.fpsSmoothed = state.fpsSmoothed * 0.88 + (1 / dt) * 0.12;
+
+      captureVideoSamples(now);
       renderMainGlobalMap();
       renderSelectedCameraCommandCenter();
 
-      if (now - state.lastKpiDomTime > 200) {
+      if (state.globalTelemetry && now - state.lastKpiDomTime > 200) {
         state.lastKpiDomTime = now;
         updateGlobalKPIs();
         renderCameraTabs();
       }
+
+      if (!state.isProcessingFrame) analyzeCameras(dt).catch(console.error);
     }
 
     function markNeuralUnavailable() {
