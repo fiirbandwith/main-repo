@@ -7,6 +7,8 @@ import { AiAlertWindow } from "@/components/windows/AiAlertWindow";
 import { CctvWindow } from "@/components/windows/CctvWindow";
 import { GhidWindow } from "@/components/windows/GhidWindow";
 import { HeatmapWindow } from "@/components/windows/HeatmapWindow";
+import MachineVisionPanel from "@/components/features/machine-vision/MachineVisionPanel";
+import LiveMusicConsole from "@/components/features/live-lyrics/LiveMusicConsole";
 import { ProgramWindow } from "@/components/windows/ProgramWindow";
 import { RepereWindow } from "@/components/windows/RepereWindow";
 import { ZoneWindow } from "@/components/windows/ZoneWindow";
@@ -268,6 +270,10 @@ export default function OrganizerDashboardPage() {
             onUpdateZoneDensity={handleUpdateZoneDensity}
           />
         )}
+
+        {activeTab === "win-machine-vision" && <MachineVisionPanel />}
+
+        {activeTab === "win-live-music" && <LiveMusicConsole />}
       </main>
 
       {toastMsg && (

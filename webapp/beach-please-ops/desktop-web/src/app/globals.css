@@ -10,6 +10,7 @@
 @import "../styles/guide.css";
 @import "../styles/zones.css";
 @import "../styles/map.css";
+@import "../styles/live-features.css";
 
 :root {
   color-scheme: dark;

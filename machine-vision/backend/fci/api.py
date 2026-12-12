@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from .detector import DetectorUnavailable, YoloDetector, available_weights, weights_allowed
-from .geometry import CANVAS_H, CANVAS_W
+from .map_contract import load_map_project
 from .store import Camera, Settings, Store
 
 MAX_FRAME_BYTES = 25 * 1024 * 1024
@@ -68,6 +68,11 @@ def create_router(store: Store = None, detector=None, prefix=""):
     @r.get("/api/settings")
     async def get_settings():
         return store.settings.model_dump()
+
+    @r.get("/api/map")
+    async def get_map():
+        """The canonical map project used by FCI map-coordinate values."""
+        return load_map_project()
 
     @r.put("/api/settings")
     async def put_settings(s: Settings):

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "booth-translator-service",
-    "description": "Festival Live DJ Booth Lyrics & Translation Microservice",
+    "description": "Festival Live DJ Booth Lyrics & Translation Microservice. Organizer music queue upload/control endpoints are unauthenticated and trusted-network-only; do not expose them publicly.",
     "version": "1.0.0"
   },
   "paths": {
@@ -133,6 +133,347 @@
         }
       }
     },
+    "/api/v1/booth/queue": {
+      "get": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "List Queue",
+        "description": "Return ordered queue items for a stage; clients can poll this resource.",
+        "operationId": "list_queue_api_v1_booth_queue_get",
+        "parameters": [
+          {
+            "name": "stage_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "main-stage",
+              "title": "Stage Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Enqueue",
+        "description": "Validate, persist and enqueue one MP3/WAV upload (maximum 250 MiB).",
+        "operationId": "enqueue_api_v1_booth_queue_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enqueue_api_v1_booth_queue_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/order": {
+      "patch": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Reorder Queue",
+        "operationId": "reorder_queue_api_v1_booth_queue_order_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/{item_id}": {
+      "delete": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Remove Queue Item",
+        "operationId": "remove_queue_item_api_v1_booth_queue__item_id__delete",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "stage_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "main-stage",
+              "title": "Stage Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueRemoveResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/start": {
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Start Queue",
+        "operationId": "start_queue_api_v1_booth_queue_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueStartResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/stop": {
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Stop Queue",
+        "operationId": "stop_queue_api_v1_booth_queue_stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueStageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueStopResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/skip": {
+      "post": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Skip Queue",
+        "operationId": "skip_queue_api_v1_booth_queue_skip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueStageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicQueueSkipResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/booth/queue/{item_id}/audio": {
+      "get": {
+        "tags": [
+          "booth"
+        ],
+        "summary": "Queue Audio",
+        "description": "Serve only audio files indexed by queue item ID; paths are never caller-supplied.",
+        "operationId": "queue_audio_api_v1_booth_queue__item_id__audio_get",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -159,6 +500,26 @@
   },
   "components": {
     "schemas": {
+      "Body_enqueue_api_v1_booth_queue_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_enqueue_api_v1_booth_queue_post"
+      },
       "Body_simulate_api_v1_booth_simulate_post": {
         "properties": {
           "file": {
@@ -339,6 +700,262 @@
           "translations"
         ],
         "title": "LyricSegment"
+      },
+      "MusicQueueItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "playing",
+              "completed"
+            ],
+            "title": "Status"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Position"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec"
+          },
+          "playback_speed": {
+            "type": "number",
+            "title": "Playback Speed"
+          },
+          "audio_url": {
+            "type": "string",
+            "title": "Audio Url"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "stage_id",
+          "filename",
+          "status",
+          "position",
+          "duration_sec",
+          "playback_speed",
+          "audio_url",
+          "created_at"
+        ],
+        "title": "MusicQueueItemResponse"
+      },
+      "MusicQueueListResponse": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MusicQueueItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage_id",
+          "items"
+        ],
+        "title": "MusicQueueListResponse"
+      },
+      "MusicQueueRemoveResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "removed",
+            "title": "Status"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "stage_id",
+          "item_id"
+        ],
+        "title": "MusicQueueRemoveResponse"
+      },
+      "MusicQueueSkipResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "skipped",
+            "title": "Status"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "item": {
+            "$ref": "#/components/schemas/MusicQueueItemResponse"
+          },
+          "next_item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MusicQueueItemResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "stage_id",
+          "item"
+        ],
+        "title": "MusicQueueSkipResponse"
+      },
+      "MusicQueueStartResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "playing",
+            "title": "Status"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "item": {
+            "$ref": "#/components/schemas/MusicQueueItemResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "stage_id",
+          "item"
+        ],
+        "title": "MusicQueueStartResponse"
+      },
+      "MusicQueueStopResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "stopped",
+            "title": "Status"
+          },
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "stage_id"
+        ],
+        "title": "MusicQueueStopResponse"
+      },
+      "MusicQueueUploadResponse": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id"
+          },
+          "item": {
+            "$ref": "#/components/schemas/MusicQueueItemResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage_id",
+          "item"
+        ],
+        "title": "MusicQueueUploadResponse"
+      },
+      "QueueOrderRequest": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_ids"
+        ],
+        "title": "QueueOrderRequest"
+      },
+      "QueueStageRequest": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          }
+        },
+        "type": "object",
+        "title": "QueueStageRequest"
+      },
+      "QueueStartRequest": {
+        "properties": {
+          "stage_id": {
+            "type": "string",
+            "title": "Stage Id",
+            "default": "main-stage"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "playback_speed": {
+            "type": "number",
+            "title": "Playback Speed",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "title": "QueueStartRequest"
       },
       "SimulateResponse": {
         "properties": {

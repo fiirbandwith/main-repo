@@ -21,6 +21,8 @@ const OPS_TABS: { id: MainTabId; label: string }[] = [
   { id: "win-cctv", label: "5. Camere Video" },
   { id: "win-ai", label: "6. Alertă AI (LLM)" },
   { id: "win-harta", label: "7. Hartă & Heatmap" },
+  { id: "win-live-music", label: "8. Consolă Muzică Live" },
+  { id: "win-machine-vision", label: "9. Crowd Intelligence" },
 ];
 
 export function SidebarNav({

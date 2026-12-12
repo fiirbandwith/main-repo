@@ -71,6 +71,52 @@ class BoothStateResponse(BaseModel):
     health: HealthStatus = Field(default_factory=HealthStatus)
 
 
+class MusicQueueItemResponse(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    stage_id: str
+    filename: str
+    status: Literal["queued", "playing", "completed"]
+    position: int = Field(ge=0)
+    duration_sec: float
+    playback_speed: float
+    audio_url: str
+    created_at: str
+
+
+class MusicQueueListResponse(BaseModel):
+    stage_id: str
+    items: List[MusicQueueItemResponse]
+
+
+class MusicQueueUploadResponse(BaseModel):
+    stage_id: str
+    item: MusicQueueItemResponse
+
+
+class MusicQueueStartResponse(BaseModel):
+    status: Literal["playing"]
+    stage_id: str
+    item: MusicQueueItemResponse
+
+
+class MusicQueueStopResponse(BaseModel):
+    status: Literal["stopped"]
+    stage_id: str
+
+
+class MusicQueueSkipResponse(BaseModel):
+    status: Literal["skipped"]
+    stage_id: str
+    item: MusicQueueItemResponse
+    next_item: Optional[MusicQueueItemResponse] = None
+
+
+class MusicQueueRemoveResponse(BaseModel):
+    status: Literal["removed"]
+    stage_id: str
+    item_id: str
+
+
 # ---------------------------------------------------------------------------
 # WebSocket event envelope (discriminated union keyed by "type")
 # ---------------------------------------------------------------------------

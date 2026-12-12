@@ -101,6 +101,7 @@ Un model propriu (de ex. antrenat pe CrowdHuman) se pune în `backend/models/` �
 |---|---|---|
 | GET | `/api/health` | starea serverului și a detectorului |
 | GET | `/api/detector/weights` | modelele YOLO care se pot alege per cameră |
+| GET | `/api/map` | proiectul hărții canonice, inclusiv limitele GPS și POI-uri |
 | GET / PUT | `/api/settings` | `meters_per_map_pixel`, `density_threshold`, `service_rate_per_min` |
 | GET | `/api/cameras` | toate camerele |
 | GET / PUT / DELETE | `/api/cameras/{id}` | o cameră; PUT creează sau actualizează. Când `align_pairs` se schimbă, serverul recalibrează și întoarce `{camera, align_solved, align_errors}` |
@@ -109,7 +110,9 @@ Un model propriu (de ex. antrenat pe CrowdHuman) se pune în `backend/models/` �
 | GET | `/api/telemetry?tracks=false` | ultima telemetrie globală |
 | WS | `/ws/telemetry?tracks=false` | telemetria la fiecare actualizare |
 
-Cadrul trimis la `/frame` poate avea orice rezoluție (până la 3840 px); casetele și toate coordonatele de imagine sunt în spațiul 960×640, iar cele de hartă în pixeli de hartă. Schema completă a camerei apare în `/docs` (Swagger), generat automat de FastAPI.
+Cadrul trimis la `/frame` poate avea orice rezoluție (până la 3840 px); casetele și toate coordonatele de imagine rămân în spațiul cadrului FCI 960×640. Toate pozițiile de hartă — camere și FOV, puncte de persoane, centre de cozi și alerte/hotspot — folosesc coordonatele canonice `canonical_map_pixel` ale hărții festivalului (1400×920, cu originea în stânga-sus), iar `meters_per_map_pixel` pornește de la 0,35. `/api/telemetry` include dimensiunile, scara și limitele GPS în `map`, precum și pozițiile/FOV-urile camerelor în `cameras_map`; `/api/map` servește proiectul canonic complet.
+
+Interfața FCI standalone păstrează canvasul istoric 960×640: randarea și evenimentele pointer aplică adaptoare independente X/Y între canvas și coordonatele canonice. Coordonatele trimise către API sunt întotdeauna 1400×920; canvasurile feed-ului, ROI-urile și casetele rămân 960×640.
 
 Cu `tracks=true`, telemetria include și `camera_results` (casetele fiecărei camere, cu motivul excluderii). Frontend-ul îl folosește ca să deseneze casetele peste feed. O aplicație care are nevoie doar de hartă îl poate omite.
 

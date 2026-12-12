@@ -5,7 +5,9 @@ export type MainTabId =
   | "win-ghid"
   | "win-cctv"
   | "win-ai"
-  | "win-harta";
+  | "win-harta"
+  | "win-live-music"
+  | "win-machine-vision";
 
 export interface HighlightItem {
   time: string;

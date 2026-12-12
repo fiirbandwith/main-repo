@@ -1,6 +1,7 @@
 """Geometrie: omografie, model fizic al camerei și calibrare prin repere imagine <-> hartă.
 
-Toate coordonatele de imagine sunt în spațiul canvasului 960x640, iar cele de hartă în pixeli de hartă.
+Coordonatele de imagine sunt în spațiul cadrului 960x640; coordonatele de hartă sunt în
+spațiul canonic 1400x920 al hărții festivalului.
 """
 import math
 

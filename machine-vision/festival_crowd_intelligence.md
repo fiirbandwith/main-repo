@@ -155,7 +155,7 @@ Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt proce
 ### Versiunea 7.7 — Harta festivalului, pagini separate și calibrare prin repere
 
 - **Pagini separate.** Bara de navigare are două pagini: **Hartă & heatmap** (harta globală, KPI-uri, alerte, căutare locuri) și **Calibrare camere** (Command Center-ul per cameră). Datele și analiza rulează continuu, indiferent de pagina deschisă.
-- **Harta oficială a festivalului** înlocuiește harta schematică. Scara implicită este 0,307 m/px, iar **Rază numărare** pornește de la 18 px. Pozițiile camerelor demo, acoperirile și centrele cozilor sunt aliniate cu noua hartă. **Încarcă Hartă Festival** rămâne disponibil.
+- **Harta canonică a festivalului** este `webapp/beach-please-ops/festival_map_studio_project.json`: 1400×920 px, cu limitele GPS în `meta.gps_bounds` și scara 0,35 m/px. Presetările FCI CAM-01/02/03 și centrele cozilor sunt ancorate pe această hartă. Canvasul standalone rămâne 960×640 și convertește coordonatele la randare și la editare; API-ul folosește numai coordonatele canonice. **Încarcă Hartă Festival** rămâne disponibil ca fundal personalizat.
 - **Hartă interactivă.** Harta se mută prin tragere, zoom-ul se face cu rotița sau cu butoanele +/−/⟲. Pinii locurilor (baruri, WC, medical, zone) se filtrează din căutare și pe categorii. La baruri, lista arată timpul estimat de așteptare din cozi. **Model 3D** afișează harta ca sol 3D, cu heatmap-ul suprapus, vedere de ansamblu și mod „La sol”. Plasarea camerei și desenarea acoperirii funcționează și cu harta mărită.
 - **Calibrare prin repere (imagine ↔ hartă).** În pagina **Calibrare camere**, apeși **Începe calibrarea**, apoi alternezi: un punct pe feed, același punct pe harta din dreapta. De la 2 repere se calculează azimutul, înclinarea și înălțimea camerei. De la 3 repere, opțional, și poziția și FOV-ul. Fiecare reper își afișează eroarea în metri. Pe hartă, o linie punctată leagă punctul ales de locul în care îl proiectează modelul. După calibrare, detecțiile se proiectează prin modelul fizic al camerei, acoperirea devine conturul real al solului văzut, iar punctele de dincolo de cel mai îndepărtat reper sunt excluse. **Șterge reperele** revine la proiecția din colțurile cadrului.
 - **Imaginea camerelor pe sol.** Stratul cu același nume redresează cadrul camerei pe hartă, în vedere de sus, cam de 4 ori pe secundă. La video se folosește cadrul curent din player. Editorul hărții camerei afișează mereu această proiecție, ca să poți verifica alinierea din ochi.
@@ -171,6 +171,7 @@ Cache pe Imagini Statice & Heatmap: Imaginile încărcate (.png/.jpg) sunt proce
 - **Configurația stă pe server.** Browserul încarcă camerele și setările la pornire și trimite fiecare modificare (verificare la 400 ms). Serverul validează datele, le salvează în `data/state.json` și recalculează ultimele detecții după orice schimbare de contur sau de acoperire, fără cadru nou. Reperele de calibrare se trimit odată cu camera. Serverul rezolvă calibrarea și întoarce poziția, direcția, înclinarea, înălțimea, FOV-ul și acoperirea.
 - **Telemetria în timp real.** Serverul transmite telemetria prin WebSocket (`/ws/telemetry`) după fiecare actualizare. Dacă WebSocket-ul cade, frontend-ul o citește prin `GET /api/telemetry` și se reconectează automat.
 - **Integrare.** `create_router()` se poate include într-o altă aplicație FastAPI, cu prefix. Frontend-ul primește adresa backend-ului prin `window.FCI_API_BASE`. Un detector extern poate trimite casetele direct la `/api/cameras/{id}/detections`.
+- **Contractul hărții.** `GET /api/map` servește proiectul canonic. În `/api/telemetry`, obiectul `map` declară dimensiunile, scara, originea stânga-sus și `coordinate_system: canonical_map_pixel`; `cameras_map`, `cameras_summary`, `points_2d`, `queues.map_center`, `hotspot` și coordonatele alertelor sunt în pixeli canonici 1400×920. Casetele și coordonatele imaginii (`tracks[].bbox`, `foot_point`, ROI-urile și reperele `align_pairs[].img`) rămân în spațiul cadrului FCI 960×640. Stările salvate înaintea acestei integrări sunt migrate o singură dată din spațiul vechi 960×640.
 - **Stare.** Badge-ul din antet arată conexiunea cu backend-ul. Panoul detectorului arată timpul de inferență pe server sau eroarea, de exemplu „Ultralytics nu este instalat”.
 
 ## 3. Arhitectura & Pipeline-ul Matematic Curent
@@ -215,6 +216,17 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
 
 ```json
 {
+  "map": {
+    "width_px": 1400,
+    "height_px": 920,
+    "meters_per_map_pixel": 0.35,
+    "gps_bounds": {
+      "top_left": [43.9438, 28.6322],
+      "top_right": [43.9438, 28.6383],
+      "bottom_right": [43.9409, 28.6383],
+      "bottom_left": [43.9409, 28.6322]
+    }
+  },
   "frame_idx": 360,
   "timestamp_sec": 12.0,
   "active_cameras_count": 1,
@@ -225,11 +237,10 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
       "location": "Sector Vest / Bar Nord",
       "valid_people": 48,
       "clipped_out_of_fov": 12,
-      "map_position": [
-        145,
-        495
-      ],
-      "direction_deg": 270
+      "map_position": [365, 350],
+      "fov_polygon_map": [[375, 335], [495, 295], [495, 415], [375, 365]],
+      "direction_deg": 0,
+      "fov_angle_deg": 65
     }
   ],
   "total_people_in_bounds": 48,
@@ -239,8 +250,8 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
     {
       "id": "CAM-02-14",
       "camera_id": "CAM-02",
-      "x": 176.3,
-      "y": 218.6,
+      "x": 425.0,
+      "y": 350.0,
       "dwell_sec": 11.4
     }
   ],
@@ -250,18 +261,15 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
       "count": 48,
       "est_wait_min": 10.7,
       "status": "HIGH",
-      "map_center": [
-        160,
-        340
-      ]
+      "map_center": [425, 350]
     }
   ],
   "alerts": [
     {
       "type": "QUEUE_BOTTLENECK",
       "severity": "MEDIUM",
-      "x": 160,
-      "y": 340,
+      "x": 425,
+      "y": 350,
       "message": "Coadă critică la Bar Nord: 48 pers (~10.7 min).",
       "action": "Deschide casă suplimentară la Bar Nord și trimite notificare push către zonele libere."
     }

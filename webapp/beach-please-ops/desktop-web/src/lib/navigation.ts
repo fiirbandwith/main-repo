@@ -22,4 +22,11 @@ export const MAP_NAV: NavItem = {
   href: "/harta"
 };
 
+export const LYRICS_NAV: NavItem = {
+  index: "06",
+  label: "Versuri Live",
+  shortLabel: "Live",
+  href: "/live-lyrics"
+};
+
 export const HOME_SECTION_IDS = HOME_NAV.map((item) => item.section as string);

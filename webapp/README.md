@@ -6,6 +6,7 @@ Proiectul păstrează o singură aplicație: `beach-please-ops`. Este varianta m
 
 - `http://localhost:3000/` — ghidul public pentru participanți
 - `http://localhost:3000/harta` — harta publică
+- `http://localhost:3000/live-lyrics` — versurile live EN/RO
 - `http://localhost:3000/ops` — panoul organizatorilor
 - Backend comun: `http://localhost:8000`
 

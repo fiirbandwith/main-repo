@@ -53,6 +53,7 @@ log = logging.getLogger(__name__)
 BATCH_LINES = 15  # synced-lyric lines translated per LLM call
 
 BroadcastFn = Callable[[str, dict], Awaitable[None]]
+CompletionFn = Callable[[], Awaitable[None]]
 
 
 # ---------------------------------------------------------------------------
@@ -61,23 +62,11 @@ BroadcastFn = Callable[[str, dict], Awaitable[None]]
 def decode_audio_file(data: bytes, filename: str) -> tuple[np.ndarray, int]:
     """Decode uploaded .wav/.mp3 bytes to float32 numpy + sample rate."""
     import io
-    import tempfile
-    import os
 
     suffix = Path(filename).suffix.lower() or ".wav"
-    fd, path = tempfile.mkstemp(suffix=suffix, prefix="booth_upload_")
-    os.close(fd)
-    try:
-        with open(path, "wb") as f:
-            f.write(data)
-        audio, sr = sf.read(path, dtype="float32", always_2d=True)
-        # soundfile returns (frames, channels) -> transpose to (channels, frames)
-        return audio.T.copy(), sr
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+    audio, sr = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+    # soundfile returns (frames, channels) -> transpose to (channels, frames)
+    return audio.T.copy(), sr
 
 
 def to_mono(audio: np.ndarray) -> np.ndarray:
@@ -127,6 +116,7 @@ class BoothStage:
         self._lrc_language = "und"
         self._batch_task: Optional[asyncio.Task] = None
         self._instrumental_active = False
+        self._on_complete: Optional[CompletionFn] = None
 
     # ------------------------------------------------------------------
     @property
@@ -144,6 +134,7 @@ class BoothStage:
         filename: str,
         playback_speed: float,
         file_bytes: Optional[bytes] = None,
+        on_complete: Optional[CompletionFn] = None,
     ) -> None:
         await self.stop()
         self.audio = audio
@@ -156,6 +147,7 @@ class BoothStage:
         self._prev_lines.clear()
         self._last_end = 0.0
         self._file_bytes = file_bytes
+        self._on_complete = on_complete
         self._lrc = []
         self._lrc_translations = {}
         self._lrc_language = "und"
@@ -243,6 +235,7 @@ class BoothStage:
         """Paced loop over the decoded mix."""
         assert self.audio is not None
         total = self.duration_sec
+        completed_naturally = False
         log.info(
             "[%s] streaming %s (%.1fs @ %.2fx)",
             self.stage_id, self.filename, total, self.playback_speed,
@@ -256,7 +249,7 @@ class BoothStage:
                 await self._play_synced()
             else:
                 await self._play_transcribed()
-            await self._wait_until(total)
+            completed_naturally = await self._wait_until(total)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -266,6 +259,10 @@ class BoothStage:
             if not self._stop_event.is_set():
                 self.is_playing = False
                 await self._status("stopped", "End of track")
+                if completed_naturally and self._on_complete is not None:
+                    asyncio.create_task(
+                        self._on_complete(), name=f"queue-complete-{self.stage_id}"
+                    )
 
     async def _play_synced(self) -> None:
         for index, ln in enumerate(self._lrc):
@@ -430,9 +427,10 @@ class BoothManager:
         filename: str,
         speed: float,
         file_bytes: Optional[bytes] = None,
+        on_complete: Optional[CompletionFn] = None,
     ) -> BoothStage:
         stage = self._get_or_create(stage_id)
-        await stage.start(audio, sr, filename, speed, file_bytes)
+        await stage.start(audio, sr, filename, speed, file_bytes, on_complete)
         return stage
 
     async def stop_stage(self, stage_id: str) -> bool:

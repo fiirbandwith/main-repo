@@ -3,6 +3,7 @@ import math
 import time
 
 from .geometry import Projector, point_in_polygon
+from .map_contract import GPS_BOUNDS, MAP_HEIGHT_PX, MAP_WIDTH_PX, METERS_PER_MAP_PIXEL
 
 
 def is_fallen(det):
@@ -43,7 +44,9 @@ def process_camera(cam, run, detections, dt, mpp):
             continue
         mx, my, far = proj.to_map(fx, fy)
         tr["map_pt"] = [mx, my]
-        if far or (cam["clip_to_fov"] and len(cam["fov_polygon_map"]) >= 3 and not point_in_polygon((mx, my), cam["fov_polygon_map"])):
+        if far or not (0 <= mx <= MAP_WIDTH_PX and 0 <= my <= MAP_HEIGHT_PX) or (
+            cam["clip_to_fov"] and len(cam["fov_polygon_map"]) >= 3 and not point_in_polygon((mx, my), cam["fov_polygon_map"])
+        ):
             clipped += 1
             continue
         tr["is_valid_fov"] = True
@@ -74,7 +77,10 @@ def zone_center(cam, zone, mpp):
         return zone["map_center"]
     proj = Projector(cam, mpp)
     pts = [proj.to_map(x, y) for x, y in zone["polygon"]]
-    return [round(sum(p[0] for p in pts) / len(pts)), round(sum(p[1] for p in pts) / len(pts))]
+    return [
+        min(MAP_WIDTH_PX, max(0, round(sum(p[0] for p in pts) / len(pts)))),
+        min(MAP_HEIGHT_PX, max(0, round(sum(p[1] for p in pts) / len(pts)))),
+    ]
 
 
 def aggregate(cameras, runs, settings, frame_idx):
@@ -91,20 +97,25 @@ def aggregate(cameras, runs, settings, frame_idx):
         anomalies += res["anomalies"]
         summaries.append({"camera_id": cam["id"], "name": cam["name"], "location": cam["location"],
                           "valid_people": len(res["valid_points"]), "clipped_out_of_fov": res["clipped"],
-                          "map_position": cam["map_position"], "direction_deg": cam["direction_deg"]})
+                          "map_position": cam["map_position"], "fov_polygon_map": cam["fov_polygon_map"],
+                          "direction_deg": cam["direction_deg"], "fov_angle_deg": cam["fov_angle_deg"]})
         for z in cam["zones"]:
             m = merged.setdefault(z["zone_id"], {"zone_id": z["zone_id"], "count": 0, "map_center": zone_center(cam, z, mpp)})
             m["count"] += res["zone_counts"].get(z["zone_id"], 0)
 
     cell_m = 5.0
     cell_px = max(cell_m / mpp, 15.0)
-    grid, max_density, hotspot = {}, 0.0, (480, 320)
+    grid, max_density, hotspot = {}, 0.0, (MAP_WIDTH_PX / 2, MAP_HEIGHT_PX / 2)
     for pt in all_points:
         key = (math.floor(pt["x"] / cell_px), math.floor(pt["y"] / cell_px))
         grid[key] = grid.get(key, 0) + 1
         d = grid[key] / (cell_m * cell_m)
         if d > max_density:
-            max_density, hotspot = d, ((key[0] + 0.5) * cell_px, (key[1] + 0.5) * cell_px)
+            max_density = d
+            hotspot = (
+                min(MAP_WIDTH_PX, (key[0] + 0.5) * cell_px),
+                min(MAP_HEIGHT_PX, (key[1] + 0.5) * cell_px),
+            )
 
     queues, alerts = [], []
     for z in merged.values():
@@ -125,7 +136,20 @@ def aggregate(cameras, runs, settings, frame_idx):
                        "message": f"[{a['camera_id']}] {a['reason']}",
                        "action": f"Dispecerat Medical / Securitate la ({round(a['x'])}, {round(a['y'])})."})
 
+    cameras_map = [
+        {"camera_id": cam["id"], "map_position": cam["map_position"],
+         "fov_polygon_map": cam["fov_polygon_map"], "direction_deg": cam["direction_deg"],
+         "fov_angle_deg": cam["fov_angle_deg"]}
+        for cam in cameras
+    ]
     return {"timestamp_sec": round(time.time(), 2), "frame_idx": frame_idx,
+            "map": {"width_px": MAP_WIDTH_PX, "height_px": MAP_HEIGHT_PX,
+                    "meters_per_map_pixel": settings.get("meters_per_map_pixel", METERS_PER_MAP_PIXEL),
+                    "coordinate_system": "canonical_map_pixel", "origin": "top_left",
+                    "gps_bounds": GPS_BOUNDS},
+            "cameras_map": cameras_map,
             "active_cameras_count": len(summaries), "cameras_summary": summaries,
             "total_people_in_bounds": len(all_points), "excluded_out_of_fov": clipped,
-            "max_density_sqm": round(max_density, 2), "points_2d": all_points, "queues": queues, "alerts": alerts}
+            "max_density_sqm": round(max_density, 2),
+            "hotspot": {"x": round(hotspot[0]), "y": round(hotspot[1]), "density_sqm": round(max_density, 2)},
+            "points_2d": all_points, "queues": queues, "alerts": alerts}

@@ -12,11 +12,12 @@ Aplicația `desktop-web` este acum portalul unificat Next.js:
 
 - `http://localhost:3000/` — experiența publică pentru participanți
 - `http://localhost:3000/harta` — harta publică
+- `http://localhost:3000/live-lyrics` — versurile live EN/RO pentru participanți
 - `http://localhost:3000/ops` — panoul de comandă al organizatorilor
 
 | Strat (Layer) | Tehnologie Aleasă | Rol în Proiect & Director |
 | :--- | :--- | :--- |
-| **Desktop Web** | **Next.js (App Router + TypeScript)** | Interfața principală pentru organizatori (toate cele 7 ferestre din `index.html`, paleta `#161614` / `#bfb9a5` / `#a69f86`, colțuri drepte `0px`, fonturi *Chakra Petch* & *Space Grotesk*). (`desktop-web/`) |
+| **Desktop Web** | **Next.js (App Router + TypeScript)** | Portalul public pentru participanți și panoul operatorilor cu ferestrele operaționale și modulele opționale de muzică live / crowd intelligence. (`desktop-web/`) |
 | **Mobile Teren** | **React Native + Expo (SDK 58)** | Aplicație mobilă pentru echipele din teren (stewarzi, securitate, coordonatori zone) cu hartă densități live, alerte AI și program. (`mobile-app/`) |
 | **Backend Local** | **FastAPI + Uvicorn (Python)** | API REST modular + server WebSockets + orchestrare AI + adaptor bază de date. (`backend/`) |
 | **AI & Computer Vision** | **OpenCV + YOLOv8 (`ultralytics`)** | Analiza fluxurilor video CCTV (`#cctv-stream-container`), detecția persoanelor cu bounding boxes, estimarea densității (%) și generarea recomandărilor AI de securitate (`#llm-analysis-container`). (`backend/app/ai/`) |
@@ -112,6 +113,41 @@ npm run dev
 Accesează **`http://localhost:3000`** în browser. Vei vedea exact designul din `index.html` cu toate cele 7 ferestre conectate live la FastAPI prin REST și WebSockets.
 
 Harta publică folosește MapLibre ca fundal temporar. Pentru a înlocui fundalul cu un PNG georeferențiat, adaugă imaginea în `desktop-web/public/` și setează `NEXT_PUBLIC_FESTIVAL_MAP_IMAGE_URL` (de exemplu, `/maps/festival.png`) în `desktop-web/.env.local`. PNG-ul trebuie să corespundă limitelor GPS din `festival_map_studio_project.json`; zonele, traseele, camerele și POI-urile rămân aceleași peste ambele tipuri de fundal.
+
+## Live Lyrics și Machine Vision în aplicația unificată
+
+Interfața Next.js integrează serviciile opționale fără a muta serviciile Python/AI în backend-ul principal:
+
+- `/live-lyrics` — ecran public simplificat cu piesa curentă și versurile EN/RO.
+- `/ops` → **Consolă Muzică Live** — coadă partajată MP3/WAV pentru simularea inputului audio; coada și fișierele sunt păstrate de serviciul Live Lyrics până când operatorul șterge elementele. Limită: 250 MiB per fișier.
+- `/ops` → **Crowd Intelligence** — camere, analiză cadru/video, densitate, cozi și heatmap FCI suprapus peste harta festivalului.
+- `/harta` rămâne harta publică. Feed-urile CCTV și detecțiile individuale sunt doar în panoul operatorilor.
+
+Pornește serviciile opționale separat:
+
+```powershell
+# FCI
+cd machine-vision\backend
+uvicorn main:app --host 0.0.0.0 --port 8001
+
+# Live Lyrics (alt terminal)
+cd live-music-translation\backend
+.\start_all.bat
+```
+
+În `desktop-web/.env.local`, configurează originea Live Lyrics pe `http://localhost:8090` / `ws://localhost:8090` și FCI pe `http://localhost:8001` / `ws://localhost:8001/ws/telemetry`. Pentru folosirea din alt dispozitiv, înlocuiește `localhost` cu adresa serverului accesibilă în rețeaua locală.
+
+Coordonatele de hartă folosesc `festival_map_studio_project.json` (1400×920) și limitele GPS definite acolo; coordonatele feed-ului unei camere rămân separate. Nu publica endpoint-urile operatorilor sau serviciile fără autentificare pe internet: această integrare presupune o rețea locală de încredere.
+
+### Verificare manuală
+
+1. Pornește backend-ul principal (`8000`), FCI (`8001`), Live Lyrics (`8090`) și Next.js (`3000`).
+2. În `/ops`, încarcă mai multe MP3/WAV, verifică ordinea, mutarea, ștergerea, redarea, stop/skip și faptul că lista rămâne după reload sau deschiderea într-un al doilea browser.
+3. Lasă o piesă să termine și verifică starea „finalizată”; apoi verifică `/live-lyrics` pentru track, segmente EN/RO, starea instrumentală și starea serviciului.
+4. În `/ops` → **Crowd Intelligence**, alege camera, încarcă o imagine/video, verifică detecțiile și heatmap-ul pe aceeași hartă ca `/harta`, apoi plasează camera și trasează acoperirea FOV. Confirmă că feed-ul/detecțiile sunt etichetate ca demo când nu provin dintr-o cameră reală.
+5. Testează comportamentul cu fiecare serviciu oprit: restul panoului trebuie să rămână utilizabil și să arate serviciul opțional ca indisponibil.
+
+Aceste scenarii depind de serviciile locale și modelele AI; build-ul frontend singur nu demonstrează funcționarea end-to-end.
 
 ### Pasul 3: Pornirea Aplicației Mobile React Native + Expo
 

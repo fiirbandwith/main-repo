@@ -32,7 +32,37 @@ When a `track_detected` event arrives with a new `payload.track_id`:
 - Update the Now Playing header (title, artist, cover art, source badge).
 - Insert a visual track divider in the lyric feed.
 
-## 5. Instrumental States
+## 5. Organizer Music Queue
+The backend exposes a disk-persisted, stage-scoped queue at the REST base URL.
+The attendee UI should poll `GET /api/v1/booth/queue?stage_id=<id>` to refresh
+queue state; each item includes a stable `id`, `status` (`queued`, `playing`,
+or `completed`), zero-based `position` and a safe `audio_url`. Completed entries and their
+audio remain available until explicitly removed. An interrupted `playing`
+entry is restored to `queued` after a service restart and must be started again.
+
+**Security warning:** these queue upload and control routes have no
+authentication. They are trusted-network-only and must not be exposed publicly.
+
+| Method | Path | Request | Purpose |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/v1/booth/queue?stage_id=` | — | Poll ordered items for one stage |
+| POST | `/api/v1/booth/queue` | multipart `file`, `stage_id` | Validate and append MP3/WAV (max 250 MiB) |
+| PATCH | `/api/v1/booth/queue/order` | JSON `{"stage_id":"main-stage","item_ids":["…"]}` | Reorder all queued IDs for that stage |
+| DELETE | `/api/v1/booth/queue/{item_id}?stage_id=` | — | Remove entry and its stored audio |
+| POST | `/api/v1/booth/queue/start` | JSON `{"stage_id":"…","item_id":"…","playback_speed":1.0}` | Start first queued item, or promote the optional queued item |
+| POST | `/api/v1/booth/queue/stop` | JSON `{"stage_id":"…"}` | Stop and leave current item queued/replayable |
+| POST | `/api/v1/booth/queue/skip` | JSON `{"stage_id":"…"}` | Complete current item and start the next |
+| GET | `/api/v1/booth/queue/{item_id}/audio` | — | Stream stored audio by queue ID (not by path) |
+
+Queue responses use `{"stage_id":"…","items":[...]}`; each item is shaped as
+`{id, stage_id, filename, status, position, duration_sec, playback_speed,
+audio_url, created_at}`. The order request's `item_ids` contains these `id`
+values and must include each currently queued item exactly once;
+playing/completed entries are retained in their existing slots. Start speed is limited to 0.25–4.0.
+Queue data defaults to `backend/data/music_queue`; set `MUSIC_QUEUE_DIR` to
+override it. The audio URL is relative to the service origin.
+
+## 6. Instrumental States
 When `stage_status` has `payload.state === "instrumental"`:
 - Display an ambient audio pulse animation rather than freezing on old lyrics.
 - Other states: `playing`, `stopped`, `error`.

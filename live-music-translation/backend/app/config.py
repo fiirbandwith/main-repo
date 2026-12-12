@@ -47,3 +47,6 @@ MAX_RECENT_SEGMENTS = 50      # kept in-memory for GET /state hydration
 # ---------------------------------------------------------------------------
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TEMP_UI_DIR = BACKEND_DIR.parent / "temp-ui"
+MUSIC_QUEUE_DIR = Path(
+    os.getenv("MUSIC_QUEUE_DIR") or BACKEND_DIR / "data" / "music_queue"
+).expanduser().resolve()

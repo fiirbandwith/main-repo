@@ -1,4 +1,5 @@
 """Rulare: python -m pytest tests  (sau: python tests/test_backend.py)"""
+import json
 import sys, tempfile
 from pathlib import Path
 
@@ -10,6 +11,16 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from fci.api import create_router
 from fci.geometry import Projector
+from fci.map_contract import (
+    GPS_BOUNDS,
+    MAP_HEIGHT_PX,
+    MAP_PROJECT_PATH,
+    MAP_WIDTH_PX,
+    METERS_PER_MAP_PIXEL,
+    gps_to_map,
+    load_map_project,
+    map_to_gps,
+)
 from fci.store import Store
 
 
@@ -25,6 +36,77 @@ def make_client(tmp):
     router = create_router(Store(Path(tmp) / "state.json"), FakeDetector())
     app.include_router(router)
     return TestClient(app), router.store
+
+
+def test_canonical_map_coordinates_and_gps_round_trip():
+    project = load_map_project()
+    meta = project["meta"]
+    assert MAP_PROJECT_PATH.is_file()
+    assert (meta["width_px"], meta["height_px"], meta["meters_per_map_pixel"]) == (
+        MAP_WIDTH_PX, MAP_HEIGHT_PX, METERS_PER_MAP_PIXEL
+    )
+    assert meta["gps_bounds"] == GPS_BOUNDS
+    assert gps_to_map(*meta["gps_bounds"]["top_left"]) == (0.0, -0.0)
+    assert gps_to_map(*meta["gps_bounds"]["bottom_right"]) == (MAP_WIDTH_PX, MAP_HEIGHT_PX)
+    for point in ((0, 0), (655, 535), (MAP_WIDTH_PX, MAP_HEIGHT_PX), (317.25, 709.5)):
+        gps = map_to_gps(*point)
+        mapped = gps_to_map(*gps)
+        assert np.allclose(mapped, point, atol=1e-8), (point, mapped)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        client, store = make_client(tmp)
+        assert client.get("/api/map").json()["meta"] == meta
+        assert client.get("/api/settings").json()["meters_per_map_pixel"] == METERS_PER_MAP_PIXEL
+        cameras = {camera["id"]: camera for camera in project["cameras"]}
+        for cam_id, canonical in cameras.items():
+            camera = store.cameras[cam_id]
+            assert camera["map_position"] == [canonical["x"], canonical["y"]]
+            assert camera["fov_polygon_map"] == [
+                [point["x"], point["y"]] for point in canonical["fovPolygonMap"]
+            ]
+
+
+def test_legacy_map_state_migrates_without_touching_frame_rois():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "legacy.json"
+        seed = Store(Path(tmp) / "seed.json").cameras["CAM-02"]
+        seed["map_position"] = [265, 545]
+        seed["fov_polygon_map"] = [[212, 338], [315, 338], [315, 521], [212, 521]]
+        seed["zones"][0]["map_center"] = [262, 380]
+        seed["zones"][0]["polygon"] = [[185, 150], [420, 150], [430, 530]]
+        frame_polygon = seed["zones"][0]["polygon"]
+        path.write_text(json.dumps({
+            "settings": {"meters_per_map_pixel": 0.307},
+            "cameras": [seed],
+        }), encoding="utf-8")
+
+        migrated = Store(path)
+        camera = migrated.cameras["CAM-02"]
+        assert np.allclose(camera["map_position"], [265 * MAP_WIDTH_PX / 960, 545 * MAP_HEIGHT_PX / 640])
+        assert camera["zones"][0]["map_center"] == [
+            262 * MAP_WIDTH_PX / 960, 380 * MAP_HEIGHT_PX / 640
+        ]
+        assert camera["zones"][0]["polygon"] == frame_polygon
+        assert migrated.settings.meters_per_map_pixel == METERS_PER_MAP_PIXEL
+        migrated_position = camera["map_position"]
+        assert json.loads(path.read_text(encoding="utf-8"))["map_coordinate_version"] == 2
+        assert Store(path).cameras["CAM-02"]["map_position"] == migrated_position
+
+
+def test_telemetry_exposes_canonical_camera_and_person_coordinates():
+    with tempfile.TemporaryDirectory() as tmp:
+        client, store = make_client(tmp)
+        store.ingest("CAM-02", [
+            {"bbox": [300, 300, 310, 340], "score": 0.9},
+        ])
+        telemetry = client.get("/api/telemetry?tracks=true").json()
+        assert telemetry["map"]["meters_per_map_pixel"] == METERS_PER_MAP_PIXEL
+        assert telemetry["cameras_map"][1]["map_position"] == [365, 350]
+        assert telemetry["cameras_map"][1]["fov_polygon_map"]
+        assert telemetry["points_2d"]
+        point = telemetry["points_2d"][0]
+        assert 0 <= point["x"] <= MAP_WIDTH_PX and 0 <= point["y"] <= MAP_HEIGHT_PX
+        assert telemetry["camera_results"]["CAM-02"]["tracks"][0]["bbox"] == [300, 300, 310, 340]
 
 
 def test_alignment_recovers_known_camera():
@@ -53,6 +135,9 @@ def test_ingest_ws_and_persistence():
         with client.websocket_connect("/ws/telemetry?tracks=true") as ws:
             first = ws.receive_json()
             assert first["total_people_in_bounds"] == 0 and "camera_results" in first
+            assert first["map"]["width_px"] == MAP_WIDTH_PX and first["map"]["height_px"] == MAP_HEIGHT_PX
+            assert first["map"]["coordinate_system"] == "canonical_map_pixel"
+            assert len(first["cameras_map"]) == 3
             # 40 de persoane la Bar Nord: peste 8 minute de așteptare (4,5 pers/min) => HIGH
             dets = [{"bbox": [200 + (i % 4) * 50, 160 + (i // 4) * 35, 215 + (i % 4) * 50, 190 + (i // 4) * 35], "score": 1} for i in range(40)]
             r = client.post("/api/cameras/CAM-02/detections", json={"detections": dets, "media_time": 1.0}).json()
@@ -60,8 +145,13 @@ def test_ingest_ws_and_persistence():
             t = ws.receive_json()
             q = {x["zone_id"]: x for x in t["queues"]}["Bar Nord"]
             assert q["count"] > 30 and q["status"] == "HIGH", q
+            assert q["map_center"] == [425, 350]
             assert any(a["type"] == "QUEUE_BOTTLENECK" for a in t["alerts"])
             assert t["camera_results"]["CAM-02"]["valid_count"] == q["count"]
+            assert t["cameras_summary"][0]["map_position"] == [365, 350]
+            assert t["cameras_summary"][0]["fov_polygon_map"]
+            assert 0 <= t["hotspot"]["x"] <= MAP_WIDTH_PX and 0 <= t["hotspot"]["y"] <= MAP_HEIGHT_PX
+            assert all(0 <= p["x"] <= MAP_WIDTH_PX and 0 <= p["y"] <= MAP_HEIGHT_PX for p in t["points_2d"])
             # cadru JPEG -> detector (simulat) -> telemetrie
             ok, jpg = cv2.imencode(".jpg", np.zeros((360, 640, 3), np.uint8))
             r = client.post("/api/cameras/CAM-01/frame?media_time=0.65&source_rev=1", content=jpg.tobytes(),

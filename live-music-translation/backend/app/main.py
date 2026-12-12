@@ -18,6 +18,7 @@ from app.api import routes_booth, ws_lyrics  # noqa: F401 (ws_lyrics wires broad
 from app.config import API_PORT, TEMP_UI_DIR
 from app.services.transcriber import transcriber
 from app.services.vocal_separator import vocal_separator
+from app.services.music_queue import music_queue
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,7 +39,11 @@ async def _warm_models() -> None:
 
 app = FastAPI(
     title="booth-translator-service",
-    description="Festival Live DJ Booth Lyrics & Translation Microservice",
+    description=(
+        "Festival Live DJ Booth Lyrics & Translation Microservice. "
+        "Organizer music queue upload/control endpoints are unauthenticated "
+        "and trusted-network-only; do not expose them publicly."
+    ),
     version="1.0.0",
 )
 
@@ -55,6 +60,7 @@ app.include_router(ws_lyrics.router)
 
 @app.on_event("startup")
 async def on_startup() -> None:
+    await music_queue.initialize()
     asyncio.create_task(_warm_models())
 
 

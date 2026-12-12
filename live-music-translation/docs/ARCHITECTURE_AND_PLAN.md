@@ -96,7 +96,46 @@ festival-live-lyrics/
 Base HTTP URL: `http://localhost:8090`  
 Base WebSocket URL: `ws://localhost:8090`
 
+**Trusted-network-only:** The organizer queue upload and control routes are
+unauthenticated. Do not expose this service or these endpoints to the public
+internet. Persisted metadata and uploaded audio default to
+`backend/data/music_queue` (`backend/data/` is gitignored); set `MUSIC_QUEUE_DIR`
+to use another directory. Keep an override outside the repository or add its
+path to the relevant ignore rules.
+
 ### 5.1 REST Endpoints
+
+#### Persistent organizer music queue
+The queue is scoped and ordered per `stage_id`. Poll
+`GET /api/v1/booth/queue?stage_id=main-stage` for state; the response is
+`{"stage_id":"main-stage","items":[...]}`. Each item has the exact shape
+`{id, stage_id, filename, status, position, duration_sec, playback_speed,
+audio_url, created_at}`. `id` is a stable UUID hex string; `position` is
+zero-based in that stage's returned list. The audio URL is
+`/api/v1/booth/queue/{item_id}/audio`; it resolves an item ID from queue
+metadata and never accepts a caller-supplied filesystem path.
+
+| Method | Path | Request |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/booth/queue?stage_id=<id>` | No body; returns ordered items |
+| `POST` | `/api/v1/booth/queue` | Multipart `file`, `stage_id` (default `main-stage`) |
+| `PATCH` | `/api/v1/booth/queue/order` | JSON `{"stage_id":"main-stage","item_ids":["<id>","<id>"]}` (IDs from item `id`) |
+| `DELETE` | `/api/v1/booth/queue/{item_id}?stage_id=<id>` | No body |
+| `POST` | `/api/v1/booth/queue/start` | JSON `{"stage_id":"main-stage","item_id":"<optional id>","playback_speed":1.0}` |
+| `POST` | `/api/v1/booth/queue/stop` | JSON `{"stage_id":"main-stage"}` |
+| `POST` | `/api/v1/booth/queue/skip` | JSON `{"stage_id":"main-stage"}` |
+| `GET` | `/api/v1/booth/queue/{item_id}/audio` | No body; streams stored MP3/WAV |
+
+Uploads accept MP3/WAV only, validate file signature and decode, and are limited
+to 250 MiB. The reorder body must contain every currently queued `item_id`
+exactly once; playing/completed entries are not reorderable. Starting with an
+`item_id` promotes that queued item to the next position. Speed is 0.25–4.0.
+Only one item may play per stage. Natural completion marks it completed and
+starts the next queued item. Stop leaves it queued; skip marks it completed and
+starts the next. Completed items/files remain until explicitly removed. After
+a process restart, an interrupted playing entry returns to queued for manual
+restart. Queue JSON is atomically replaced on updates, and audio files are
+stored under the configured queue directory with generated UUID filenames.
 
 #### `POST /api/v1/booth/simulate`
 Uploads a `.wav` or `.mp3` file and starts streaming it at `playback_speed` as if coming live from the DJ booth mixer.

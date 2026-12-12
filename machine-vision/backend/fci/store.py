@@ -7,6 +7,12 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, Field
 
 from .geometry import Projector, align_errors, cam_params, reset_alignment, solve_alignment
+from .map_contract import (
+    CANONICAL_CAMERAS,
+    MAP_HEIGHT_PX,
+    MAP_WIDTH_PX,
+    METERS_PER_MAP_PIXEL,
+)
 from .pipeline import aggregate, process_camera
 
 Point = Annotated[list[float], Field(min_length=2, max_length=2)]
@@ -90,34 +96,37 @@ class Camera(BaseModel):
 
 
 class Settings(BaseModel):
-    meters_per_map_pixel: float = Field(0.307, gt=0, le=100)
+    meters_per_map_pixel: float = Field(METERS_PER_MAP_PIXEL, gt=0, le=100)
     density_threshold: float = Field(3.5, gt=0, le=20)
     service_rate_per_min: float = Field(4.5, gt=0, le=1000)
 
 
 PRESETS = [
-    Camera(id="CAM-01", name="CAM-01: Mainstage Aerian", location="Arenă Centrală / Mainstage", accent_color="#38bdf8",
-           demo_preset="mainstage", map_position=[416, 560], direction_deg=270, fov_angle_deg=95,
+    Camera(id="CAM-01", name=CANONICAL_CAMERAS[0]["name"], location=CANONICAL_CAMERAS[0]["location"], accent_color="#38bdf8",
+           demo_preset="mainstage", map_position=[CANONICAL_CAMERAS[0]["x"], CANONICAL_CAMERAS[0]["y"]],
+           direction_deg=CANONICAL_CAMERAS[0]["direction_deg"], fov_angle_deg=CANONICAL_CAMERAS[0]["fov_deg"],
            persp=Persp(tilt=41, height=19, range=130),
            demo_calib_pts=[[140, 145], [820, 145], [900, 565], [60, 565]],
-           projection_target=[[245, 245], [590, 245], [590, 525], [245, 525]],
-           fov_polygon_map=[[240, 240], [595, 240], [595, 530], [240, 530]],
+           projection_target=[[450, 255], [860, 255], [670, 525], [640, 525]],
+           fov_polygon_map=CANONICAL_CAMERAS[0]["fov_polygon_map"],
            exclusion_zones=[Exclusion(id="EX-1", label="Turn Sunet FOH", polygon=[[445, 320], [515, 320], [515, 382], [445, 382]])]),
-    Camera(id="CAM-02", name="CAM-02: Bar Nord Close-Up", location="Sector Vest / Bar Nord", accent_color="#fb923c",
-           demo_preset="bar_nord_closeup", map_position=[265, 545], direction_deg=270, fov_angle_deg=55,
+    Camera(id="CAM-02", name=CANONICAL_CAMERAS[1]["name"], location=CANONICAL_CAMERAS[1]["location"], accent_color="#fb923c",
+           demo_preset="bar_nord_closeup", map_position=[CANONICAL_CAMERAS[1]["x"], CANONICAL_CAMERAS[1]["y"]],
+           direction_deg=CANONICAL_CAMERAS[1]["direction_deg"], fov_angle_deg=CANONICAL_CAMERAS[1]["fov_deg"],
            persp=Persp(tilt=25, height=5, range=60),
            demo_calib_pts=[[180, 145], [430, 145], [440, 540], [170, 540]],
-           projection_target=[[217, 343], [310, 343], [310, 516], [217, 516]],
-           fov_polygon_map=[[212, 338], [315, 338], [315, 521], [212, 521]],
+           projection_target=CANONICAL_CAMERAS[1]["fov_polygon_map"],
+           fov_polygon_map=CANONICAL_CAMERAS[1]["fov_polygon_map"],
            video_include_polygon=[[175, 145], [435, 145], [445, 540], [165, 540]],
-           zones=[Zone(zone_id="Bar Nord", polygon=[[185, 150], [420, 150], [430, 530], [175, 530]], map_center=[262, 380])]),
-    Camera(id="CAM-03", name="CAM-03: Poartă B & Bar Est", location="Sector Sud-Est", accent_color="#34d399",
-           demo_preset="gate_bar_est", map_position=[590, 590], direction_deg=270, fov_angle_deg=75,
+           zones=[Zone(zone_id="Bar Nord", polygon=[[185, 150], [420, 150], [430, 530], [175, 530]], map_center=[425, 350])]),
+    Camera(id="CAM-03", name=CANONICAL_CAMERAS[2]["name"], location=CANONICAL_CAMERAS[2]["location"], accent_color="#34d399",
+           demo_preset="gate_bar_est", map_position=[CANONICAL_CAMERAS[2]["x"], CANONICAL_CAMERAS[2]["y"]],
+           direction_deg=CANONICAL_CAMERAS[2]["direction_deg"], fov_angle_deg=CANONICAL_CAMERAS[2]["fov_deg"],
            persp=Persp(tilt=28, height=6, range=90),
            demo_calib_pts=[[210, 180], [740, 180], [760, 570], [190, 570]],
-           projection_target=[[330, 360], [610, 360], [610, 545], [330, 545]],
-           fov_polygon_map=[[325, 355], [615, 355], [615, 550], [325, 550]],
-           zones=[Zone(zone_id="Bar Est", polygon=[[600, 175], [735, 175], [745, 450], [600, 450]], map_center=[565, 380])]),
+           projection_target=CANONICAL_CAMERAS[2]["fov_polygon_map"],
+           fov_polygon_map=CANONICAL_CAMERAS[2]["fov_polygon_map"],
+           zones=[Zone(zone_id="Bar Est", polygon=[[600, 175], [735, 175], [745, 450], [600, 450]], map_center=[915, 380])]),
 ]
 
 
@@ -130,20 +139,49 @@ class Store:
         self.runs = {}  # id -> {dwell, raw, result, last_media_time, rev, analyzed_media_time, detector_mode, inference_ms, detector_stats, error}
         self.frame_idx = 0
         self.telemetry = None
+        migrated = False
         if self.path.exists():
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.settings = Settings(**data.get("settings", {}))
+            coordinate_version = data.get("map_coordinate_version", 1)
+            migrated = coordinate_version < 2
+            settings_data = data.get("settings", {})
+            if coordinate_version < 2 and settings_data.get("meters_per_map_pixel", 0.307) == 0.307:
+                settings_data["meters_per_map_pixel"] = METERS_PER_MAP_PIXEL
+            self.settings = Settings(**settings_data)
             for c in data.get("cameras", []):
+                if coordinate_version < 2:
+                    self._migrate_legacy_map_coordinates(c)
                 self.cameras[c["id"]] = Camera(**c).model_dump()
         else:
             for c in PRESETS:
                 self.cameras[c.id] = c.model_dump()
         self.refresh()
+        if migrated:
+            self.save()
+
+    @staticmethod
+    def _migrate_legacy_map_coordinates(camera):
+        scale_x, scale_y = MAP_WIDTH_PX / 960, MAP_HEIGHT_PX / 640
+
+        def scale(point):
+            return [point[0] * scale_x, point[1] * scale_y]
+
+        for field in ("map_position", "fov_polygon_map", "projection_target", "fov_before_align"):
+            if camera.get(field):
+                if field == "map_position":
+                    camera[field] = scale(camera[field])
+                else:
+                    camera[field] = [scale(point) for point in camera[field]]
+        for pair in camera.get("align_pairs", []):
+            pair["map"] = scale(pair["map"])
+        for zone in camera.get("zones", []):
+            if zone.get("map_center"):
+                zone["map_center"] = scale(zone["map_center"])
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"settings": self.settings.model_dump(), "cameras": list(self.cameras.values())},
+        tmp.write_text(json.dumps({"map_coordinate_version": 2, "settings": self.settings.model_dump(), "cameras": list(self.cameras.values())},
                                   ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)  # scriere atomică: un crash nu lasă fișierul pe jumătate
 
