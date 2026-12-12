@@ -79,6 +79,9 @@ class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
         shazam_module = types.ModuleType("shazamio")
 
         class FakeShazam:
+            def __init__(self):
+                self.closed = False
+
             async def recognize(self, data):
                 return {
                     "track": {
@@ -89,7 +92,11 @@ class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
 
-        shazam_module.Shazam = FakeShazam
+            async def close(self):
+                self.closed = True
+
+        shazam = FakeShazam()
+        shazam_module.Shazam = lambda: shazam
         with patch.dict(sys.modules, {"shazamio": shazam_module}):
             track = await song_identifier.identify_track(
                 np.zeros((1, 44_100), dtype=np.float32),
@@ -100,6 +107,7 @@ class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(track["title"], "Millions")
         self.assertEqual(track["artist"], "Young Thug")
         self.assertEqual(track["cover_art_url"], "https://example.test/cover.jpg")
+        self.assertTrue(shazam.closed)
 
 
 class TranscriberTests(unittest.TestCase):
@@ -183,6 +191,25 @@ class SyncedLyricsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 (await lyrics_provider.fetch_synced_lyrics("T", "A", 202.0))[0]["text"], "hi"
             )
+
+    async def test_accepts_synced_lyrics_when_video_has_trailing_audio(self) -> None:
+        item = {
+            "duration": 234,
+            "syncedLyrics": "[00:04.61] first\n[03:45.43] last",
+        }
+
+        def handler(request):
+            is_search = request.url.path.endswith("/search")
+            return httpx.Response(200, json=[item] if is_search else item)
+
+        real = httpx.AsyncClient
+        fake = lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+        with patch.object(lyrics_provider.httpx, "AsyncClient", fake):
+            lines = await lyrics_provider.fetch_synced_lyrics("Focuri", "5Gang", 249.48)
+            shortened = await lyrics_provider.fetch_synced_lyrics("Focuri", "5Gang", 218.0)
+
+        self.assertEqual([line["text"] for line in lines], ["first", "last"])
+        self.assertEqual(shortened, [])
 
     async def test_sends_synced_lines_without_running_whisper(self) -> None:
         messages = []

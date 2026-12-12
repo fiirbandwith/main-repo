@@ -11,6 +11,8 @@ log = logging.getLogger(__name__)
 API = "https://lrclib.net/api"
 # A bigger gap means the upload is a remix/edit and the timestamps will not fit.
 MAX_DURATION_DIFF_SEC = 5.0
+# Music-video uploads can include a longer outro than the catalog track.
+MAX_TRAILING_AUDIO_SEC = 20.0
 
 _STAMP = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
 
@@ -32,8 +34,10 @@ def parse_lrc(lrc: str, duration_sec: float) -> list[dict]:
 
 
 def _matches(item: dict, duration_sec: float) -> bool:
-    return bool(item.get("syncedLyrics")) and (
-        abs(float(item.get("duration") or 0) - duration_sec) <= MAX_DURATION_DIFF_SEC
+    track_duration = float(item.get("duration") or 0)
+    duration_difference = duration_sec - track_duration
+    return bool(item.get("syncedLyrics")) and track_duration > 0 and (
+        -MAX_DURATION_DIFF_SEC <= duration_difference <= MAX_TRAILING_AUDIO_SEC
     )
 
 

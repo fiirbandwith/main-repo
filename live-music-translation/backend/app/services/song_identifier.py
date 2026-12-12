@@ -29,11 +29,13 @@ def _snippet_to_temp_wav(audio: np.ndarray, sr: int, offset_sec: float) -> str:
 
 async def _shazam(audio: np.ndarray, sr: int, filename: str, offset: float) -> dict | None:
     tmp_path: str | None = None
+    shazam = None
     try:
         tmp_path = _snippet_to_temp_wav(audio, sr, offset)
         from shazamio import Shazam
 
-        result = await asyncio.wait_for(Shazam().recognize(tmp_path), timeout=15)
+        shazam = Shazam()
+        result = await asyncio.wait_for(shazam.recognize(tmp_path), timeout=15)
         track = (result or {}).get("track")
         if not track:
             log.info("shazamio returned no match for %s at %.0fs", filename, offset)
@@ -55,6 +57,11 @@ async def _shazam(audio: np.ndarray, sr: int, filename: str, offset: float) -> d
         log.warning("shazamio identification failed (%s): %s", filename, exc)
         return None
     finally:
+        if shazam is not None:
+            try:
+                await shazam.close()
+            except Exception as exc:
+                log.warning("shazamio cleanup failed (%s): %s", filename, exc)
         if tmp_path and os.path.exists(tmp_path):
             try:
                 os.unlink(tmp_path)
