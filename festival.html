@@ -405,9 +405,25 @@
             <div>
               <div class="flex justify-between text-[11px]">
                 <span class="text-slate-400">Prag Încredere / Sensibilitate</span>
-                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.12</span>
+                <span id="val-conf" class="font-mono text-indigo-300 font-semibold">0.28</span>
               </div>
-              <input id="slider-conf" type="range" min="0.03" max="0.85" step="0.01" value="0.12" class="w-full accent-indigo-500" />
+              <input id="slider-conf" type="range" min="0.05" max="0.85" step="0.01" value="0.28" class="w-full accent-indigo-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-400">Dimensiune Medie Persoană (px)</span>
+                <span id="val-person-px" class="font-mono text-cyan-300 font-semibold">10px</span>
+              </div>
+              <input id="slider-person-px" type="range" min="5" max="36" step="1" value="10" class="w-full accent-cyan-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-400">Densitate Minimă Contrast</span>
+                <span id="val-contrast" class="font-mono text-amber-300 font-semibold">26</span>
+              </div>
+              <input id="slider-contrast" type="range" min="5" max="80" step="1" value="26" class="w-full accent-amber-500" />
             </div>
 
             <div>
@@ -982,37 +998,57 @@
 
     /**
      * ============================================================================
-     * 4. MOTOR DETECȚIE HIGH-DENSITY CROWD (INTEGRAL IMAGE + SAHI NEURAL)
+     * 4. MOTOR DETECȚIE HIGH-DENSITY CROWD (4-WAY BLOB ISOTROPY + SAHI NEURAL)
      * ============================================================================
      */
-    function buildIntegralImages(gray, w, h) {
+    function buildColorIntegralImages(rgbaData, w, h) {
       const stride = w + 1;
-      const sum = new Float64Array(stride * (h + 1));
-      const sqSum = new Float64Array(stride * (h + 1));
+      const size = stride * (h + 1);
+      const sumL = new Float64Array(size);
+      const sumR = new Float64Array(size);
+      const sumG = new Float64Array(size);
+      const sumB = new Float64Array(size);
+
       for (let y = 0; y < h; y++) {
-        let rowSum = 0;
-        let rowSqSum = 0;
-        const rowOffset = y * w;
-        const intRow = (y + 1) * stride;
-        const prevIntRow = y * stride;
+        let rL = 0;
+        let rR = 0;
+        let rG = 0;
+        let rB = 0;
+        const rowPx = y * w * 4;
+        const curRow = (y + 1) * stride;
+        const prevRow = y * stride;
+
         for (let x = 0; x < w; x++) {
-          const val = gray[rowOffset + x];
-          rowSum += val;
-          rowSqSum += val * val;
-          sum[intRow + x + 1] = sum[prevIntRow + x + 1] + rowSum;
-          sqSum[intRow + x + 1] = sqSum[prevIntRow + x + 1] + rowSqSum;
+          const p = rowPx + x * 4;
+          const r = rgbaData[p];
+          const g = rgbaData[p + 1];
+          const b = rgbaData[p + 2];
+          const l = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          rL += l;
+          rR += r;
+          rG += g;
+          rB += b;
+
+          const idx = curRow + x + 1;
+          const above = prevRow + x + 1;
+          sumL[idx] = sumL[above] + rL;
+          sumR[idx] = sumR[above] + rR;
+          sumG[idx] = sumG[above] + rG;
+          sumB[idx] = sumB[above] + rB;
         }
       }
-      return { sum, sqSum, stride };
+      return { sumL, sumR, sumG, sumB, stride };
     }
 
-    function boxSum(intArr, stride, x1, y1, x2, y2) {
-      return (
+    function boxMean(intArr, stride, x1, y1, x2, y2) {
+      const area = Math.max(1, (x2 - x1) * (y2 - y1));
+      const total =
         intArr[y2 * stride + x2] -
         intArr[y1 * stride + x2] -
         intArr[y2 * stride + x1] +
-        intArr[y1 * stride + x1]
-      );
+        intArr[y1 * stride + x1];
+      return total / area;
     }
 
     function computeIoU(a, b) {
@@ -1050,68 +1086,136 @@
 
     function detectDenseCrowdMultiscale(ctx, cam, confThresh, basePersonPx, minContrast) {
       const imgData = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
-      const data = imgData.data;
-      const totalPx = CANVAS_W * CANVAS_H;
-      const gray = new Float32Array(totalPx);
+      const { sumL, sumR, sumG, sumB, stride } = buildColorIntegralImages(
+        imgData.data,
+        CANVAS_W,
+        CANVAS_H
+      );
 
-      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-        gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      // Pas fin de 3px pentru localizarea precisă a centrului fiecărei persoane (fără grilă grosieră)
+      const gridStep = 3;
+      const gw = Math.floor(CANVAS_W / gridStep);
+      const gh = Math.floor(CANVAS_H / gridStep);
+      const responseMap = new Float32Array(gw * gh);
+      const radiusMap = new Float32Array(gw * gh);
+
+      // Prag efectiv calibrat: elimină zgomotul de sol/iarbă și păstrează persoanele distincte
+      const effectiveThreshold = Math.max(6, minContrast * (0.72 + confThresh * 0.85));
+
+      for (let gy = 5; gy < gh - 5; gy++) {
+        const y = gy * gridStep;
+        // Gradient de perspectivă: persoane mai mici sus (lângă Mainstage), mai mari jos (spre poartă)
+        const perspFactor = 0.58 + (y / CANVAS_H) * 0.85;
+        const r = Math.max(2, Math.round(basePersonPx * 0.42 * perspFactor));
+        const offset = Math.max(r * 2 + 1, Math.round(r * 2.4));
+
+        for (let gx = 5; gx < gw - 5; gx++) {
+          const x = gx * gridStep;
+
+          const cx1 = Math.max(0, x - r);
+          const cy1 = Math.max(0, y - r);
+          const cx2 = Math.min(CANVAS_W, x + r + 1);
+          const cy2 = Math.min(CANVAS_H, y + r + 1);
+
+          const cL = boxMean(sumL, stride, cx1, cy1, cx2, cy2);
+          const cR = boxMean(sumR, stride, cx1, cy1, cx2, cy2);
+          const cG = boxMean(sumG, stride, cx1, cy1, cx2, cy2);
+          const cB = boxMean(sumB, stride, cx1, cy1, cx2, cy2);
+
+          // 4 vecini cardinali (N, S, E, V) pentru a deosebi un corp 2D compact de o muchie 1D (cort/gard/cablu)
+          const dirs = [
+            [x, y - offset],
+            [x, y + offset],
+            [x - offset, y],
+            [x + offset, y],
+          ];
+
+          const diffs = [0, 0, 0, 0];
+          let validDirs = 0;
+
+          for (let d = 0; d < 4; d++) {
+            const nx = dirs[d][0];
+            const ny = dirs[d][1];
+            const nx1 = Math.max(0, nx - r);
+            const ny1 = Math.max(0, ny - r);
+            const nx2 = Math.min(CANVAS_W, nx + r + 1);
+            const ny2 = Math.min(CANVAS_H, ny + r + 1);
+            if (nx2 <= nx1 || ny2 <= ny1) continue;
+
+            const nL = boxMean(sumL, stride, nx1, ny1, nx2, ny2);
+            const nR = boxMean(sumR, stride, nx1, ny1, nx2, ny2);
+            const nG = boxMean(sumG, stride, nx1, ny1, nx2, ny2);
+            const nB = boxMean(sumB, stride, nx1, ny1, nx2, ny2);
+
+            const lumDiff = Math.abs(cL - nL);
+            const rgbDiff = Math.sqrt(
+              ((cR - nR) * (cR - nR) + (cG - nG) * (cG - nG) + (cB - nB) * (cB - nB)) / 3
+            );
+            diffs[validDirs++] = 0.62 * lumDiff + 0.38 * rgbDiff;
+          }
+
+          if (validDirs < 4) continue;
+
+          // Sortare crescătoare a celor 4 contraste direcționale
+          diffs.sort((a, b) => a - b);
+          // Pe o linie/muchie (tent edge, cablu, schelă), diffs[0] și diffs[1] sunt aproape 0!
+          // Pe o persoană (cap/umeri), cel puțin 3 din 4 direcții au contrast puternic (diffs[1] mare).
+          const isoScore = 0.65 * diffs[1] + 0.35 * ((diffs[0] + diffs[1] + diffs[2] + diffs[3]) * 0.25);
+
+          if (isoScore >= effectiveThreshold && diffs[0] >= effectiveThreshold * 0.35) {
+            const cellIdx = gy * gw + gx;
+            responseMap[cellIdx] = isoScore;
+            radiusMap[cellIdx] = basePersonPx * perspFactor;
+          }
+        }
       }
 
-      const { sum, sqSum, stride } = buildIntegralImages(gray, CANVAS_W, CANVAS_H);
+      // Extragere strictă de maxime locale 2D (elimină complet orice grilă uniformă)
       const tracks = [];
       let tid = 1;
 
-      const stepY = Math.max(4, Math.round(basePersonPx * 0.72));
-      const stepX = Math.max(4, Math.round(basePersonPx * 0.72));
+      for (let gy = 5; gy < gh - 5; gy++) {
+        for (let gx = 5; gx < gw - 5; gx++) {
+          const idx = gy * gw + gx;
+          const val = responseMap[idx];
+          if (val <= 0) continue;
 
-      for (let y = 24; y < CANVAS_H - 24; y += stepY) {
-        // Gradient de perspectivă: persoane mai mici sus (lângă Mainstage), mai mari jos
-        const perspFactor = 0.56 + (y / CANVAS_H) * 0.82;
-        const r = Math.max(2, Math.round(basePersonPx * 0.45 * perspFactor));
-        const outerR = Math.max(r + 2, Math.round(r * 2.3));
+          const pSize = radiusMap[idx];
+          const supCells = Math.max(1, Math.round((pSize * 0.78) / gridStep));
 
-        for (let x = 24; x < CANVAS_W - 24; x += stepX) {
-          const x1 = Math.max(0, x - r);
-          const y1 = Math.max(0, y - r);
-          const x2 = Math.min(CANVAS_W, x + r + 1);
-          const y2 = Math.min(CANVAS_H, y + r + 1);
-          const innerArea = Math.max(1, (x2 - x1) * (y2 - y1));
-
-          const ox1 = Math.max(0, x - outerR);
-          const oy1 = Math.max(0, y - outerR);
-          const ox2 = Math.min(CANVAS_W, x + outerR + 1);
-          const oy2 = Math.min(CANVAS_H, y + outerR + 1);
-          const outerArea = Math.max(1, (ox2 - ox1) * (oy2 - oy1));
-
-          const innerMean = boxSum(sum, stride, x1, y1, x2, y2) / innerArea;
-          const outerMean = boxSum(sum, stride, ox1, oy1, ox2, oy2) / outerArea;
-          const outerSqMean = boxSum(sqSum, stride, ox1, oy1, ox2, oy2) / outerArea;
-          const localStd = Math.sqrt(Math.max(0, outerSqMean - outerMean * outerMean));
-
-          const centerDiff = Math.abs(innerMean - outerMean);
-          const textureEnergy = localStd * 0.55 + centerDiff * 0.85;
-
-          const effectiveThreshold = minContrast * (1.05 - confThresh * 0.45);
-          if (textureEnergy >= effectiveThreshold && localStd >= minContrast * 0.42) {
-            const boxW = Math.max(6, Math.round(basePersonPx * perspFactor));
-            const boxH = Math.max(8, Math.round(boxW * 1.35));
-            const bx1 = x - boxW * 0.5;
-            const by1 = y - boxH * 0.5;
-            const bx2 = x + boxW * 0.5;
-            const by2 = y + boxH * 0.5;
-            const score = Math.min(0.98, 0.35 + (textureEnergy - effectiveThreshold) / 70);
-
-            tracks.push({
-              track_id: `${cam.id}_p_${tid++}`,
-              bbox: [bx1, by1, bx2, by2],
-              foot_point: [x, by2],
-              confidence: score,
-              aspect_ratio: boxW / boxH,
-              is_fallen: false,
-              source_detector: 'P2P-Dense',
-            });
+          let isPeak = true;
+          for (let dy = -supCells; dy <= supCells && isPeak; dy++) {
+            const ny = gy + dy;
+            if (ny < 0 || ny >= gh) continue;
+            for (let dx = -supCells; dx <= supCells; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = gx + dx;
+              if (nx < 0 || nx >= gw) continue;
+              const nVal = responseMap[ny * gw + nx];
+              if (nVal > val || (nVal === val && (ny < gy || (ny === gy && nx < gx)))) {
+                isPeak = false;
+                break;
+              }
+            }
           }
+
+          if (!isPeak) continue;
+
+          const cx = gx * gridStep;
+          const cy = gy * gridStep;
+          const boxW = Math.max(6, Math.round(pSize));
+          const boxH = Math.max(8, Math.round(boxW * 1.35));
+          const score = Math.min(0.98, 0.35 + (val - effectiveThreshold) / 75);
+
+          tracks.push({
+            track_id: `${cam.id}_p_${tid++}`,
+            bbox: [cx - boxW * 0.5, cy - boxH * 0.5, cx + boxW * 0.5, cy + boxH * 0.5],
+            foot_point: [cx, cy + boxH * 0.5],
+            confidence: score,
+            aspect_ratio: boxW / boxH,
+            is_fallen: false,
+            source_detector: 'P2P-Blob',
+          });
         }
       }
 
@@ -1127,7 +1231,7 @@
         });
       }
 
-      return runSpatialNMS(tracks, 0.36);
+      return runSpatialNMS(tracks, 0.35);
     }
 
     async function detectWithSahiTiled(sourceCanvas, cam, confThresh, gridSize = 3) {
