@@ -64,7 +64,17 @@ The example environment file points to the local backend URLs above. Keep those 
 
 ### Start all services
 
-Open four PowerShell terminals and leave each command running:
+After installing the dependencies above, change back to the repository root and run the startup script (you can also invoke it by its full path from another working directory):
+
+```powershell
+.\scripts\Start-WebApp.ps1
+```
+
+The script is at [`scripts/Start-WebApp.ps1`](scripts/Start-WebApp.ps1). It discovers the repository root relative to its own location, so it does not depend on the current working directory or a hard-coded checkout path. It opens separate PowerShell windows for the main API, FCI, Live Lyrics API, and Next.js; leave those windows open while using the app. If a service port is already in use, that service is skipped with a warning.
+
+The script starts already-installed services; it does not install dependencies, start the optional local LLM, or launch the mobile app. Follow the setup steps above first. You can also use `-WhatIf` to check the detected repository and planned service windows without starting them.
+
+To start services manually instead, open four PowerShell terminals and leave each command running:
 
 ```powershell
 # Terminal 1: main backend (8000)
