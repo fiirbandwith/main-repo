@@ -458,11 +458,13 @@
           <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
             <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Detectorul camerei selectate</h3>
             <select id="select-model" aria-label="Model de detecție" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
-              <option value="hybrid_sahi" selected>Hibrid SAHI Neural + Dense Crowd (Recomandat Aerian)</option>
+              <option value="auto" selected>Automat pentru fotografii</option>
+              <option value="single_pass">Apropiere · Prioritate COCO-SSD</option>
+              <option value="hybrid_sahi">Hibrid SAHI + P2P (aerian, cu puncte geometrice)</option>
               <option value="sahi_4x4">SAHI Neural Tiled 4x4 (COCO-SSD Max 1600)</option>
               <option value="dense_p2p">Dense Crowd Point Cloud (Aerian / Dronă)</option>
-              <option value="single_pass">Standard Single-Pass (Close-Up Baruri)</option>
             </select>
+            <p id="camera-detector-status" class="text-[11px] text-slate-400"></p>
 
             <div>
               <div class="flex justify-between text-[11px]">
@@ -679,7 +681,7 @@
     const CANVAS_H = 640;
     const FRAME_CORNERS = [[0, 0], [CANVAS_W, 0], [CANVAS_W, CANVAS_H], [0, CANVAS_H]];
     const DEFAULT_DETECTOR_SETTINGS = {
-      modelType: 'hybrid_sahi',
+      modelType: 'auto',
       confThresh: 0.24,
       personSizePx: 8,
       minContrast: 20,
@@ -820,6 +822,7 @@
         lastZoneCounts: {},
         lastAnomalies: [],
         cachedStaticRawTracks: null,
+        imageDetectorMode: null,
         sahiTileCursor: 0,
         cachedSahiTracks: [],
         cachedSahiTiles: [],
@@ -918,6 +921,7 @@
       isPlaying: true,
       tfModel: null,
       tfReady: false,
+      tfLoadFailed: false,
       uploadedMapImage: null,
       metersPerMapPixel: 0.085,
       frameIdx: 0,
@@ -1135,7 +1139,8 @@
           const cx2 = (prev.bbox[0] + prev.bbox[2]) * 0.5;
           const cy2 = (prev.bbox[1] + prev.bbox[3]) * 0.5;
           const dist = Math.hypot(cx1 - cx2, cy1 - cy2);
-          if (dist < minCenterDist || computeIoU(cand.bbox, prev.bbox) > iouThresh) {
+          const centerThreshold = typeof minCenterDist === 'function' ? minCenterDist(cand, prev) : minCenterDist;
+          if (dist < centerThreshold || computeIoU(cand.bbox, prev.bbox) > iouThresh) {
             suppressed = true;
             break;
           }
@@ -1145,13 +1150,48 @@
       return kept;
     }
 
+    function isDuplicatePersonBox(a, b) {
+      if (computeIoU(a, b) >= 0.45) return true;
+
+      const overlapW = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+      const overlapH = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      if (overlapW <= 0 || overlapH <= 0) return false;
+
+      const widthA = a[2] - a[0];
+      const widthB = b[2] - b[0];
+      const heightA = a[3] - a[1];
+      const heightB = b[3] - b[1];
+      const smallerArea = Math.min(widthA * heightA, widthB * heightB);
+      if (overlapW * overlapH < smallerArea * 0.8) return false;
+
+      const centerDeltaX = Math.abs((a[0] + a[2]) - (b[0] + b[2])) / 2;
+      const centerDeltaY = Math.abs((a[1] + a[3]) - (b[1] + b[3])) / 2;
+      return centerDeltaX <= Math.max(5, Math.min(widthA, widthB) * 0.35) &&
+        (centerDeltaY <= Math.max(heightA, heightB) * 0.3 ||
+          Math.abs(a[3] - b[3]) <= Math.max(8, Math.min(heightA, heightB) * 0.25));
+    }
+
+    function mergePhotoPersonDetections(...passes) {
+      const people = [];
+      // Cadrul complet are prioritate pentru poziția corpului și a picioarelor.
+      for (const detections of passes) {
+        const sorted = [...detections].sort((a, b) => b.score - a.score);
+        for (const candidate of sorted) {
+          if (!people.some((person) => isDuplicatePersonBox(person.bbox, candidate.bbox))) {
+            people.push(candidate);
+          }
+        }
+      }
+      return people;
+    }
+
     const detGrayBuf = new Float32Array(CANVAS_W * CANVAS_H);
     const detRBuf = new Float32Array(CANVAS_W * CANVAS_H);
     const detGBuf = new Float32Array(CANVAS_W * CANVAS_H);
     const detBBuf = new Float32Array(CANVAS_W * CANVAS_H);
     const detScoreMap = new Float32Array(Math.ceil(CANVAS_W / 2) * Math.ceil(CANVAS_H / 2));
 
-    function detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh) {
+    function detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh, perspective = null) {
       const imgData = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
       const gray = detGrayBuf;
       const rChan = detRBuf;
@@ -1173,6 +1213,20 @@
       const gh = Math.ceil(CANVAS_H / gridStep);
       const scoreMap = detScoreMap;
       scoreMap.fill(0);
+      const rowSizes = new Float32Array(gh);
+      const rowContrasts = new Float32Array(gh);
+      for (let gy = 0; gy < gh; gy++) {
+        const y = gy * gridStep;
+        if (perspective) {
+          const { farY, nearY, nearScale } = perspective;
+          const depth = Math.max(0, Math.min(1, (y - farY) / (nearY - farY)));
+          rowSizes[gy] = personSizePx * (0.45 + depth * (nearScale - 0.45));
+          rowContrasts[gy] = minContrast * (0.78 + depth * 0.4);
+        } else {
+          rowSizes[gy] = personSizePx * (0.50 + y / CANVAS_H * 0.95);
+          rowContrasts[gy] = minContrast;
+        }
+      }
 
       function colorDiff(idxA, idxB) {
         const dL = Math.abs(gray[idxA] - gray[idxB]);
@@ -1184,14 +1238,38 @@
         return 0.55 * dL + 0.45 * dC;
       }
 
+      const lineDirections = Array.from({ length: 24 }, (_, i) => {
+        const angle = i * Math.PI / 12;
+        return [Math.cos(angle), Math.sin(angle)];
+      });
+
+      function followsStraightStructure(x, y, size) {
+        const center = y * CANVAS_W + x;
+        const matchLimit = Math.max(12, minContrast * 0.65);
+        for (const [dx, dy] of lineDirections) {
+          let matches = 0;
+          for (const scale of [0.85, 1.25, 1.75]) {
+            const offsetX = Math.round(dx * size * scale);
+            const offsetY = Math.round(dy * size * scale);
+            if (x + offsetX < 0 || x + offsetX >= CANVAS_W ||
+                y + offsetY < 0 || y + offsetY >= CANVAS_H) break;
+            const offset = offsetY * CANVAS_W + offsetX;
+            if (colorDiff(center, center + offset) <= matchLimit) matches++;
+          }
+          if (matches === 3) return true;
+        }
+        return false;
+      }
+
       let highEnergyCells = 0;
       let totalSampledCells = 0;
 
       for (let gy = 6; gy < gh - 6; gy++) {
         const y = gy * gridStep;
-        const yNorm = y / CANVAS_H;
-        const perspFactor = 0.50 + yNorm * 0.95;
-        const localR = Math.max(2, Math.min(11, Math.round(personSizePx * 0.46 * perspFactor)));
+        const rowContrast = rowContrasts[gy];
+        const localR = perspective
+          ? Math.max(4, Math.min(15, Math.round(rowSizes[gy] * 0.5)))
+          : Math.max(2, Math.min(11, Math.round(rowSizes[gy] * 0.46)));
 
         if (y - localR - 2 < 2 || y + localR + 2 >= CANVAS_H - 2) continue;
 
@@ -1224,22 +1302,28 @@
           const energy = minAxisContrast * 0.65 + meanContrast * 0.35;
           if (energy >= 24.0) highEnergyCells++;
 
-          if (minAxisContrast < minContrast * 0.62) continue;
-          if (energy >= minContrast) {
+          if (minAxisContrast < rowContrast * 0.62) continue;
+          if (perspective) {
+            const floor = rowContrast * 0.55;
+            const compactAxes = Number(Math.min(dN, dS) >= floor) + Number(Math.min(dE, dW) >= floor) +
+              Number(Math.min(dNW, dSE) >= floor) + Number(Math.min(dNE, dSW) >= floor);
+            if (compactAxes < 2) continue;
+          }
+          if (energy >= rowContrast) {
             scoreMap[gy * gw + gx] = energy;
           }
         }
       }
 
       const crowdCoverage = highEnergyCells / Math.max(totalSampledCells, 1);
-      const adaptiveFloor = crowdCoverage < 0.065 ? Math.max(minContrast, 24.5) : minContrast;
-
       const detections = [];
       for (let gy = 7; gy < gh - 7; gy++) {
         const y = gy * gridStep;
-        const yNorm = y / CANVAS_H;
-        const perspFactor = 0.50 + yNorm * 0.95;
-        const localRadiusCells = Math.max(1, Math.min(4, Math.round((personSizePx * 0.38 * perspFactor) / gridStep)));
+        const rowSize = rowSizes[gy];
+        const rowContrast = rowContrasts[gy];
+        const sparseFloor = perspective ? rowContrast + 2 : 24.5;
+        const adaptiveFloor = crowdCoverage < 0.065 ? Math.max(rowContrast, sparseFloor) : rowContrast;
+        const localRadiusCells = Math.max(1, Math.min(4, Math.round(rowSize * 0.38 / gridStep)));
 
         for (let gx = 7; gx < gw - 7; gx++) {
           const val = scoreMap[gy * gw + gx];
@@ -1260,10 +1344,11 @@
           if (!isPeak) continue;
 
           const x = gx * gridStep;
-          const bw = Math.max(5, personSizePx * perspFactor);
-          const bh = Math.max(7, personSizePx * 1.35 * perspFactor);
+          const bw = Math.max(5, rowSize);
+          const bh = Math.max(7, rowSize * 1.35);
           const normScore = Math.min(0.96, 0.30 + (val - adaptiveFloor) / 85);
 
+          if (perspective && followsStraightStructure(x, y, bw)) continue;
           if (normScore >= confThresh * 0.85) {
             detections.push({
               bbox: [x - bw * 0.5, y - bh * 0.45, x + bw * 0.5, y + bh * 0.55],
@@ -1274,13 +1359,59 @@
         }
       }
 
-      return detections;
+      if (!perspective) return detections;
+
+      // Stâlpii și panourile repetate pot genera vârfuri aproape identice la intervale regulate.
+      const peaks = detections.map((detection) => {
+        const [x1, y1, x2, y2] = detection.bbox;
+        const x = Math.round((x1 + x2) / 2);
+        const y = Math.round(y1 + (y2 - y1) * 0.45);
+        return { x, y, detection };
+      });
+      const cellSize = 12;
+      const buckets = new Map();
+      const cellKey = (x, y) => `${x},${y}`;
+      for (const peak of peaks) {
+        const key = cellKey(Math.floor(peak.x / cellSize), Math.floor(peak.y / cellSize));
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(peak);
+      }
+
+      function nearbyPeaks(x, y, radius) {
+        const result = [];
+        for (let row = Math.floor((y - radius) / cellSize); row <= Math.floor((y + radius) / cellSize); row++) {
+          for (let col = Math.floor((x - radius) / cellSize); col <= Math.floor((x + radius) / cellSize); col++) {
+            const bucket = buckets.get(cellKey(col, row));
+            if (bucket) result.push(...bucket);
+          }
+        }
+        return result;
+      }
+
+      function resembles(a, b) {
+        return Math.abs(a.detection.score - b.detection.score) < 0.05 &&
+          colorDiff(a.y * CANVAS_W + a.x, b.y * CANVAS_W + b.x) < 9;
+      }
+
+      return peaks.filter((peak) => {
+        const spacing = nearbyPeaks(peak.x, peak.y, 36);
+        return !spacing.some((neighbor) => {
+          const dx = neighbor.x - peak.x;
+          const dy = neighbor.y - peak.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance < 12 || distance > 36 || !resembles(peak, neighbor)) return false;
+          const nextX = neighbor.x + dx;
+          const nextY = neighbor.y + dy;
+          return nearbyPeaks(nextX, nextY, 3).some((next) =>
+            Math.hypot(next.x - nextX, next.y - nextY) <= 3 && resembles(peak, next));
+        });
+      }).map((peak) => peak.detection);
     }
 
-    async function detectWithSahiTiled(sourceCanvas, gridN, confThresh, tileIdxToRun = -1) {
+    async function detectWithSahiTiled(sourceCanvas, gridN, confThresh, tileIdxToRun = -1, tileRows = gridN) {
       if (!state.tfReady || !state.tfModel) return [];
 
-      const overlap = 0.16;
+      const overlap = gridN === 1 ? 0 : gridN === 2 ? 0.24 : 0.16;
       const tileW = Math.ceil((CANVAS_W / gridN) * (1 + overlap));
       const tileH = Math.ceil((CANVAS_H / gridN) * (1 + overlap));
       const stepX = gridN > 1 ? Math.floor((CANVAS_W - tileW) / (gridN - 1)) : 0;
@@ -1292,7 +1423,7 @@
 
       const totalTiles = gridN * gridN;
       const startTile = tileIdxToRun >= 0 ? tileIdxToRun % totalTiles : 0;
-      const endTile = tileIdxToRun >= 0 ? startTile + 1 : totalTiles;
+      const endTile = tileIdxToRun >= 0 ? startTile + 1 : tileRows * gridN;
 
       for (let t = startTile; t < endTile; t++) {
         const r = Math.floor(t / gridN);
@@ -1303,13 +1434,35 @@
         sahiTileCtx.clearRect(0, 0, tileW, tileH);
         sahiTileCtx.drawImage(sourceCanvas, ox, oy, tileW, tileH, 0, 0, tileW, tileH);
 
-        const preds = await state.tfModel.detect(sahiTileCanvas, 100, Math.max(0.08, confThresh));
+        let preds;
+        try {
+          preds = await state.tfModel.detect(sahiTileCanvas, 100, Math.max(0.08, confThresh));
+        } catch {
+          markNeuralUnavailable();
+          break;
+        }
         for (const p of preds) {
-          if (p.class !== 'person') continue;
+          if (p.class !== 'person' || !Number.isFinite(p.score) || p.score < Math.max(0.08, confThresh)) continue;
           const [bx, by, bw, bh] = p.bbox;
-          if (bw > 170 || bh > 195) continue;
+          if (![bx, by, bw, bh].every(Number.isFinite) || bw <= 0 || bh <= 0) continue;
+          if (gridN >= 3 && (bw > 170 || bh > 195)) continue;
+          // La apropiere, cadrul complet acoperă persoanele tăiate de marginile interne ale tile-urilor.
+          if (gridN === 2 && (
+            (c > 0 && bx <= 3) || (r > 0 && by <= 3) ||
+            (c < gridN - 1 && bx + bw >= tileW - 3) ||
+            (r < gridN - 1 && by + bh >= tileH - 3)
+          )) continue;
+
+          const x1 = Math.max(0, ox + bx);
+          const y1 = Math.max(0, oy + by);
+          const x2 = Math.min(CANVAS_W, ox + bx + bw);
+          const y2 = Math.min(CANVAS_H, oy + by + bh);
+          const width = x2 - x1;
+          const height = y2 - y1;
+          if (width <= 0 || height <= 0) continue;
+          if (width < 4 || height < 8 || width / height < 0.18 || width / height > 2.4) continue;
           allSahiDetections.push({
-            bbox: [ox + bx, oy + by, ox + bx + bw, oy + by + bh],
+            bbox: [x1, y1, x2, y2],
             score: p.score,
             source: gridN > 1 ? 'SAHI-Neural' : 'COCO-SSD',
           });
@@ -1319,12 +1472,78 @@
       return allSahiDetections;
     }
 
+    function isCloseUpPhoto(detections) {
+      const people = detections.filter((person) => person.score >= 0.35);
+      const large = people.filter(({ bbox }) => bbox[3] - bbox[1] >= CANVAS_H * 0.075);
+      return (large.length >= 2 && large.length * 2 >= people.length) ||
+        large.some(({ bbox, score }) => score >= 0.5 && bbox[3] - bbox[1] >= CANVAS_H * 0.2);
+    }
+
+    function estimatePhotoPeople(cam, ctx, settings) {
+      const { modelType, confThresh, personSizePx, minContrast } = settings;
+      const closeUp = modelType === 'single_pass';
+      const size = closeUp ? Math.max(14, personSizePx) : personSizePx;
+      const polygon = cam.clipToVideo ? cam.videoIncludePolygon : [];
+      const ys = polygon.map((point) => point[1]);
+      const farY = ys.length >= 3 ? Math.min(...ys) : 0;
+      const nearY = ys.length >= 3 ? Math.max(farY + CANVAS_H / 4, ...ys) : CANVAS_H;
+      const perspective = { farY, nearY, nearScale: closeUp ? 1.8 : 2.2 };
+      const candidates = detectDenseCrowdMultiscale(ctx, size, minContrast, confThresh, perspective);
+      const inside = candidates.filter(({ bbox }) => pointInPolygon([(bbox[0] + bbox[2]) / 2, bbox[3]], polygon));
+      return runSpatialNMS(inside, 0.28, (a, b) => {
+        const widthA = a.bbox[2] - a.bbox[0];
+        const widthB = b.bbox[2] - b.bbox[0];
+        return Math.max(3, Math.min(widthA, widthB) * 1.45);
+      });
+    }
+
+    async function detectPhoto(cam, ctx, settings, sourceRevision) {
+      const { modelType, confThresh, personSizePx, minContrast } = settings;
+      let mode = modelType;
+      let detections;
+      if (mode === 'auto' || mode === 'single_pass') {
+        const fullFrame = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh);
+        if (cam.sourceRevision !== sourceRevision) return null;
+        const wideTiles = await detectWithSahiTiled(cam.offscreenCanvas, 2, confThresh);
+        if (cam.sourceRevision !== sourceRevision) return null;
+        detections = mergePhotoPersonDetections(fullFrame, wideTiles);
+        if (state.tfReady) {
+          const closeUp = mode === 'single_pass' || isCloseUpPhoto(detections);
+          mode = closeUp ? 'single_pass' : 'semantic_sahi';
+          // Cadrele mixte au nevoie de tile-uri mai mici în fundal, chiar și când prim-planul este apropiat.
+          const smallerTiles = closeUp
+            ? await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, -1, 2)
+            : await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh);
+          detections = mergePhotoPersonDetections(detections, smallerTiles);
+        }
+        if (cam.sourceRevision !== sourceRevision) return null;
+        if (detections.length === 0) {
+          mode = 'filtered_estimate';
+          detections = estimatePhotoPeople(cam, ctx, settings);
+        }
+      } else if (mode === 'hybrid_sahi') {
+        const neural = await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh);
+        if (cam.sourceRevision !== sourceRevision) return null;
+        const dense = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+        detections = runSpatialNMS([...neural, ...dense], 0.42, Math.max(4, personSizePx * 0.55));
+      } else if (mode === 'sahi_4x4') {
+        const neural = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh);
+        detections = mergePhotoPersonDetections(neural);
+      } else {
+        detections = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
+      }
+      if (cam.sourceRevision !== sourceRevision) return null;
+      cam.imageDetectorMode = mode;
+      return detections;
+    }
+
     function resetCameraDetections(cam) {
       cam.sourceRevision++;
       cam.detectionSignature = '';
       cam.lastVideoTime = null;
       cam.dwellMap.clear();
       cam.cachedStaticRawTracks = null;
+      cam.imageDetectorMode = null;
       cam.sahiTileCursor = 0;
       cam.cachedSahiTiles = [];
       cam.cachedSahiTracks = [];
@@ -1337,9 +1556,11 @@
 
     async function processCameraFrame(cam, dt, runNeuralThisTick = true) {
       const ctx = cam.offscreenCanvas.getContext('2d');
-      const { modelType, confThresh, personSizePx, minContrast } = cam.detectorSettings;
+      const settings = { ...cam.detectorSettings };
+      const { modelType: selectedModel, confThresh, personSizePx, minContrast } = settings;
+      const modelType = selectedModel === 'auto' ? 'hybrid_sahi' : selectedModel;
 
-      const signature = `${modelType}_${confThresh}_${personSizePx}_${minContrast}_${state.tfReady}`;
+      const signature = `${selectedModel}_${confThresh}_${personSizePx}_${minContrast}_${state.tfReady}`;
       if (cam.detectionSignature && cam.detectionSignature !== signature) resetCameraDetections(cam);
 
       if (cam.sourceMode === 'video') {
@@ -1356,21 +1577,8 @@
           cam.lastRawTracks = cam.cachedStaticRawTracks.map((t) => ({ ...t }));
         } else {
           ctx.drawImage(cam.uploadedImage, 0, 0, CANVAS_W, CANVAS_H);
-          let combinedDetections = [];
-          if (modelType === 'hybrid_sahi') {
-            const sahiDets = await detectWithSahiTiled(cam.offscreenCanvas, 3, confThresh, -1);
-            const p2pDets = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
-            combinedDetections = runSpatialNMS([...sahiDets, ...p2pDets], 0.42, Math.max(4, personSizePx * 0.55));
-          } else if (modelType === 'sahi_4x4') {
-            const sahiDets = await detectWithSahiTiled(cam.offscreenCanvas, 4, confThresh, -1);
-            combinedDetections = runSpatialNMS(sahiDets, 0.45, 5);
-          } else if (modelType === 'dense_p2p') {
-            combinedDetections = detectDenseCrowdMultiscale(ctx, personSizePx, minContrast, confThresh);
-          } else {
-            combinedDetections = await detectWithSahiTiled(cam.offscreenCanvas, 1, confThresh, -1);
-          }
-
-          if (cam.sourceRevision !== sourceRevision) return;
+          const combinedDetections = await detectPhoto(cam, ctx, settings, sourceRevision);
+          if (combinedDetections === null || cam.sourceRevision !== sourceRevision) return;
           cam.cachedStaticRawTracks = combinedDetections.map((d, idx) => {
             const [x1, y1, x2, y2] = d.bbox;
             const bw = x2 - x1;
@@ -2109,6 +2317,28 @@
       document.getElementById('cc-video-header').textContent = `Feed Input: ${cam.name} (${cam.location})`;
       document.getElementById('cc-video-stats').textContent = `${cam.lastValidPoints2D.length} valide / ${cam.lastClippedCount} excluse`;
       document.getElementById('cc-map-header').textContent = `Editor Limite Hartă: ${cam.id}`;
+      const { modelType } = cam.detectorSettings;
+      const mode = cam.sourceMode === 'image' ? cam.imageDetectorMode ?? modelType : modelType;
+      const detectorStatus = document.getElementById('camera-detector-status');
+      if (mode === 'filtered_estimate') {
+        detectorStatus.textContent = state.tfReady
+          ? 'Estimare geometrică filtrată · COCO-SSD nu a găsit persoane în această fotografie.'
+          : 'Estimare geometrică filtrată · Modelul COCO-SSD nu este disponibil în acest moment.';
+      } else if (mode === 'single_pass' || (modelType === 'auto' && cam.sourceMode === 'image')) {
+        if (!state.tfReady) {
+          detectorStatus.textContent = state.tfLoadFailed
+            ? 'Numărarea este indisponibilă. Modelul COCO-SSD nu s-a încărcat.'
+            : 'Numărarea începe după încărcarea modelului COCO-SSD.';
+        } else if (mode === 'single_pass') {
+          detectorStatus.textContent = 'Apropiere · Detecții COCO-SSD, cu filtrarea dublurilor.';
+        } else if (mode === 'semantic_sahi') {
+          detectorStatus.textContent = 'Automat · Detecții COCO-SSD la mai multe scări, cu filtrarea dublurilor.';
+        } else {
+          detectorStatus.textContent = 'Automat · Se evaluează fotografia.';
+        }
+      } else {
+        detectorStatus.textContent = modelType === 'auto' ? 'Automat · Detector hibrid pentru video și demo.' : '';
+      }
 
       // --- STÂNGA: FEED INPUT AL CAMEREI SELECTATE ---
       vCtx.drawImage(cam.offscreenCanvas, 0, 0, CANVAS_W, CANVAS_H);
@@ -2183,9 +2413,10 @@
       }
 
       // Opțional: Grid SAHI
-      const { modelType } = cam.detectorSettings;
-      if (document.getElementById('chk-show-sahi-grid').checked && (modelType === 'hybrid_sahi' || modelType === 'sahi_4x4')) {
-        const gN = modelType === 'sahi_4x4' ? 4 : 3;
+      const tiledMode = mode === 'semantic_sahi' || (mode === 'auto' && cam.sourceMode !== 'image')
+        ? 'hybrid_sahi' : mode;
+      if (document.getElementById('chk-show-sahi-grid').checked && (tiledMode === 'hybrid_sahi' || tiledMode === 'sahi_4x4')) {
+        const gN = tiledMode === 'sahi_4x4' ? 4 : 3;
         vCtx.strokeStyle = 'rgba(99, 102, 241, 0.35)';
         vCtx.lineWidth = 1;
         for (let i = 1; i < gN; i++) {
@@ -2639,6 +2870,7 @@
       const cam = getSelectedCamera();
       cam.videoIncludePolygon = polygonPts.map((p) => [...p]);
       cam.clipToVideo = true;
+      if (cam.imageDetectorMode === 'filtered_estimate') resetCameraDetections(cam);
       document.getElementById('chk-clip-video').checked = true;
       setInteractionMode('none');
     }
@@ -2990,7 +3222,9 @@
       });
 
       document.getElementById('chk-clip-video').addEventListener('change', (e) => {
-        getSelectedCamera().clipToVideo = e.target.checked;
+        const cam = getSelectedCamera();
+        cam.clipToVideo = e.target.checked;
+        if (cam.imageDetectorMode === 'filtered_estimate') resetCameraDetections(cam);
       });
 
       // Butoane Moduri Interactive
@@ -3012,6 +3246,7 @@
       document.getElementById('btn-clear-video-section').addEventListener('click', () => {
         const cam = getSelectedCamera();
         cam.videoIncludePolygon = [];
+        if (cam.imageDetectorMode === 'filtered_estimate') resetCameraDetections(cam);
         setInteractionMode('none');
       });
 
@@ -3223,23 +3458,38 @@
       }
     }
 
-    async function bootstrap() {
+    function markNeuralUnavailable() {
+      state.tfReady = false;
+      state.tfLoadFailed = true;
+      document.getElementById('tf-status-dot').className = 'w-2 h-2 rounded-full bg-cyan-400';
+      document.getElementById('tf-status-text').textContent = 'COCO-SSD indisponibil';
+    }
+
+    async function loadNeuralModel() {
+      const { tf, cocoSsd } = window;
+      await tf.ready();
+      const config = { base: 'lite_mobilenet_v2' };
+      try {
+        return await cocoSsd.load(config);
+      } catch (error) {
+        if (tf.getBackend() === 'cpu' || !(await tf.setBackend('cpu'))) throw error;
+        return cocoSsd.load(config);
+      }
+    }
+
+    function bootstrap() {
       bindAllEvents();
       syncCameraControlPanel();
       renderCameraTabs();
 
-      Promise.resolve()
-        .then(() => window.cocoSsd.load({ base: 'lite_mobilenet_v2' }))
+      loadNeuralModel()
         .then((model) => {
           state.tfModel = model;
           state.tfReady = true;
           document.getElementById('tf-status-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
           document.getElementById('tf-status-text').textContent = 'TF.js COCO-SSD + SAHI Activ';
         })
-        .catch(() => {
-          document.getElementById('tf-status-dot').className = 'w-2 h-2 rounded-full bg-cyan-400';
-          document.getElementById('tf-status-text').textContent = 'Motor Geometric Dense P2P Activ';
-        });
+        .catch(markNeuralUnavailable);
 
       requestAnimationFrame(mainLoop);
     }
