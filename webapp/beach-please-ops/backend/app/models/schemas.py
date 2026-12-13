@@ -1,5 +1,14 @@
+import re
+import unicodedata
 from typing import Dict, List, Literal, Optional, Any
-from pydantic import BaseModel, Field
+from uuid import uuid4
+
+from pydantic import BaseModel, Field, model_validator
+
+
+def _slug(text: str) -> str:
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-") or uuid4().hex
 
 
 # ==============================================================================
@@ -11,11 +20,20 @@ class HighlightItem(BaseModel):
 
 
 class ScheduleItem(BaseModel):
+    id: str = ""
     time: str = Field(..., examples=["23:00"])
     title: str = Field(..., examples=["Headliner Show"])
     place: str = Field(..., examples=["Main Stage"])
     category: Literal["main", "beach", "night"] = "main"
     desc: str = ""
+    durationMin: int = Field(60, ge=5, le=600)
+    delayMin: int = Field(0, ge=0, le=240)
+
+    @model_validator(mode="after")
+    def _fill_id(self) -> "ScheduleItem":
+        # Derived from content so old data gets the same id on every load.
+        self.id = self.id or _slug(f"{self.time}-{self.title}")
+        return self
 
 
 class ZoneDetail(BaseModel):
@@ -33,6 +51,16 @@ class FestivalCmsData(BaseModel):
     guideAnswers: Dict[str, str]
     defaultGuideAnswer: str
     updatedAt: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _unique_schedule_ids(self) -> "FestivalCmsData":
+        seen: set = set()
+        for item in self.schedule:
+            base, n = item.id, 2
+            while item.id in seen:
+                item.id, n = f"{base}-{n}", n + 1
+            seen.add(item.id)
+        return self
 
 
 # ==============================================================================

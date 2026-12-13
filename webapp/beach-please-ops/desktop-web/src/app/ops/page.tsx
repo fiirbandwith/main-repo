@@ -31,6 +31,9 @@ const FALLBACK_CMS: FestivalCmsData = {
   ],
   schedule: [
     {
+      id: "17-30-deschiderea-portilor-warm-up",
+      durationMin: 105,
+      delayMin: 0,
       time: "17:30",
       title: "Deschiderea Porților & Warm-Up",
       place: "Intrarea Nord",
@@ -38,6 +41,9 @@ const FALLBACK_CMS: FestivalCmsData = {
       desc: "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip.",
     },
     {
+      id: "20-45-apus-la-malul-marii",
+      durationMin: 90,
+      delayMin: 0,
       time: "20:45",
       title: "Apus la Malul Mării",
       place: "Main Stage",

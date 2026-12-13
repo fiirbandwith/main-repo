@@ -21,6 +21,9 @@ export function ProgramWindow({ schedule, onChange, onNotify }: ProgramWindowPro
     onChange([
       ...schedule,
       {
+        id: crypto.randomUUID(),
+        durationMin: 60,
+        delayMin: 0,
         time: "22:00",
         title: "Concert Nou",
         place: "Main Stage",

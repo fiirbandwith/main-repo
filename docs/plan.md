@@ -33,7 +33,7 @@ Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base com
 
 ## Phases
 
-### Phase 1: Data model (backward compatible)
+### Phase 1: Data model (backward compatible) — DONE
 - `ScheduleItem` (Pydantic + both TS types) gains:
   - `id: str`: auto-filled for old data (slug of `time+title`, or uuid4) by a validator; the repository persists the ids once on load.
   - `durationMin: int = 60` (5–600).
