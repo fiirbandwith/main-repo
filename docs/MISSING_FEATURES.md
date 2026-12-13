@@ -20,7 +20,7 @@
 | 8 | Alerte automate la anomalii în mulțime | 🟡 Parțial | `machine-vision/` |
 | 9 | Buton SOS cu geolocalizare precisă | 🔴 Lipsește | `webapp/mobile-app/` |
 | 10 | Click & Collect (Food Court & Merch) | 🔴 Lipsește | `webapp/` |
-| 11 | Feedback Live (Pulse & Quality Check) | 🔴 Lipsește | `webapp/` |
+| 11 | Feedback Live (Pulse & Quality Check) | 🟢 Implementat | `webapp/` |
 
 ## Detalii
 
@@ -121,14 +121,17 @@ incidentul poate fi marcat manual pe hartă în demo.
 - Notificare + cod QR unic la finalizarea comenzii.
 - Ghiseu expres dedicat (Fast Lane) în panoul de organizatori pentru ridicare.
 
-### 11. Feedback Live al Festivalului (Pulse & Quality Check) — 🔴 Lipsește
+### 11. Feedback Live al Festivalului (Pulse & Quality Check) — 🟢 Implementat
 
-**Lipsește (complet):**
-- Buton rapid de feedback cu categorii predefinite (Audio/Sunet, Curățăenie toalete,
-  Temperatură/Ventilație, Atitudine staff, Sugestie generală) și rating 1–5 stele.
-- Atașarea automată a locației utilizatorului (scenă/zonă).
-- Barometru live în Command Center + alertă instantanee către inginerii de sunet când mai mulți
-  participanți raportează aceeași problemă la aceeași scenă.
+Site-ul public oferă formularul rapid cu cele cinci categorii predefinite și rating 1–5. La trimitere,
+browserul cere locația și identifică automat cea mai apropiată scenă/zonă; dacă accesul la GPS nu este
+disponibil, participantul poate selecta zona manual. Coordonatele GPS exacte nu sunt trimise sau
+stocate.
+
+Backend-ul persistă ultimele 1.000 de rapoarte în starea locală, expune agregarea pe ultima oră și o
+transmite în timp real prin WebSocket către `/ops` → **Feedback Live**. La cel puțin trei evaluări de
+1–2 stele pentru aceeași categorie și zonă în 10 minute, emite o alertă live către interfața
+operațională; pentru Audio/Sunet, alerta este adresată inginerilor de sunet.
 
 ## Prioritate sugerată pentru demo
 

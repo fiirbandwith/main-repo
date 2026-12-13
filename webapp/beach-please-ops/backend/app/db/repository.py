@@ -437,5 +437,14 @@ class FestivalRepository:
     def get_recent_external_events(self) -> List[Dict[str, Any]]:
         return list(reversed(self._external_events))
 
+    def save_feedback_report(self, report: Dict[str, Any]) -> None:
+        reports = self._state.setdefault("feedbackReports", [])
+        reports.append(report)
+        del reports[:-1000]
+        self._save_local(self._state)
+
+    def get_feedback_reports(self) -> List[Dict[str, Any]]:
+        return copy.deepcopy(self._state.get("feedbackReports", []))
+
 
 repository = FestivalRepository()

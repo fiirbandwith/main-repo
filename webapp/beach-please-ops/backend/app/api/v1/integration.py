@@ -28,6 +28,7 @@ async def get_module_manifest():
             "opencv-yolo-cctv-analytics",
             "ai-security-advisor",
             "websocket-event-bus",
+            "live-feedback-pulse",
         ],
         "endpoints": {
             "cms": "/api/v1/cms",
@@ -36,6 +37,7 @@ async def get_module_manifest():
             "aiAlert": "/api/v1/ai/alert",
             "webhookIn": "/api/v1/integration/events",
             "snapshot": "/api/v1/integration/snapshot",
+            "feedback": "/api/v1/feedback",
             "websocket": "/ws/ops",
         },
     }
