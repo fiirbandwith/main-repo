@@ -11,6 +11,8 @@ from pathlib import Path
 API_HOST = "0.0.0.0"
 API_PORT = 8090
 LLAMA_SERVER_URL = os.getenv("LLAMA_SERVER_URL", "http://localhost:8080")
+# llama-server --api-key: sent as Bearer token; empty means no auth header.
+LLAMA_API_KEY = os.getenv("LLAMA_API_KEY", "")
 
 # ---------------------------------------------------------------------------
 # Local AI assets (C:\AI_Portable)

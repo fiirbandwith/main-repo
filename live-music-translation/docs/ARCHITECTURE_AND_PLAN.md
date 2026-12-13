@@ -25,7 +25,7 @@ To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-t
 | **6. Offline Translation Fallback** | `models\en_ro.argosmodel` | `argostranslate` (CPU) | 0 MB | ~0.05 s / line |
 
 ### Critical Asset Notes
-1. **Whisper model:** set `WHISPER_MODEL` to a CTranslate2 folder or a faster-whisper model name (`large-v3-turbo` is downloaded on first run). `WHISPER_DEVICE` defaults to `cuda`. `LLM_MODEL_PATH` and `LLAMA_SERVER_URL` override the LLM settings.
+1. **Whisper model:** set `WHISPER_MODEL` to a CTranslate2 folder or a faster-whisper model name (`large-v3-turbo` is downloaded on first run). `WHISPER_DEVICE` defaults to `cuda`. `LLM_MODEL_PATH`, `LLAMA_SERVER_URL` and `LLAMA_API_KEY` override the LLM settings (`LLAMA_API_KEY` is required when llama-server runs with `--api-key`, otherwise translation falls back to offline mode and the UI shows "Traducere indisponibilă").
 2. **Recommended `llama-server.exe` Launch Command:**
    ```bat
    C:\AI_Portable\engine\llama-server.exe ^

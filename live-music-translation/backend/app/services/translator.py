@@ -15,7 +15,7 @@ from typing import List, Optional
 
 import httpx
 
-from app.config import ARGOS_MODEL_PATH, LLAMA_SERVER_URL
+from app.config import ARGOS_MODEL_PATH, LLAMA_API_KEY, LLAMA_SERVER_URL
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +58,10 @@ def _pair(item) -> Optional[dict]:
 
 class Translator:
     def __init__(self) -> None:
-        self._client = httpx.AsyncClient(base_url=LLAMA_SERVER_URL, timeout=15.0)
+        headers = {"Authorization": f"Bearer {LLAMA_API_KEY}"} if LLAMA_API_KEY else {}
+        self._client = httpx.AsyncClient(
+            base_url=LLAMA_SERVER_URL, timeout=15.0, headers=headers
+        )
         self._argos_lock = threading.Lock()
         self._argos_ready = False
         self.llama_ok: bool = False
