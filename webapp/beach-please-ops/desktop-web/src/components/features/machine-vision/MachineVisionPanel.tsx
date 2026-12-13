@@ -21,7 +21,7 @@ function trackColor(track: FciTrack) {
 }
 
 export default function MachineVisionPanel({ hidden = false }: { hidden?: boolean }) {
-  const { cameras, telemetry, settings, connection, error, setError, refresh, saveDensityThreshold } =
+  const { cameras, telemetry, settings, connection, error, setError, refresh, saveSettings, saveDensityThreshold } =
     useFciTelemetry({ withTracks: true });
   const [selectedId, setSelectedId] = useState("");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -29,8 +29,11 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
   const [sourceName, setSourceName] = useState("");
   const [frameState, setFrameState] = useState("Alege o cameră și o sursă video/imagine.");
   const [confidence, setConfidence] = useState(0.25);
-  const [mapTool, setMapTool] = useState<"position" | "fov" | "align" | null>(null);
+  const [mapTool, setMapTool] = useState<"position" | "fov" | "align" | "scale" | null>(null);
   const [pendingFov, setPendingFov] = useState<MapPoint[]>([]);
+  // Map scale: two points on the official map and their real distance.
+  const [scalePoints, setScalePoints] = useState<MapPoint[]>([]);
+  const [scaleMeters, setScaleMeters] = useState(25);
   const [pendingAlignImage, setPendingAlignImage] = useState<MapPoint | null>(null);
   // Per-landmark error in metres from the last calibration the server solved, per camera.
   const [alignErrors, setAlignErrors] = useState<Record<string, Array<number | null>>>({});
@@ -356,6 +359,10 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
   };
 
   const placeMapPoint = (point: MapPoint) => {
+    if (mapTool === "scale") {
+      setScalePoints((points) => (points.length >= 2 ? [point] : [...points, point]));
+      return;
+    }
     if (!selectedCamera || !mapTool) return;
     if (mapTool === "align") {
       if (!pendingAlignImage) {
@@ -373,6 +380,21 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
       return;
     }
     setPendingFov((points) => [...points, point]);
+  };
+
+  const scalePixels = scalePoints.length === 2
+    ? Math.hypot(scalePoints[1].x - scalePoints[0].x, scalePoints[1].y - scalePoints[0].y)
+    : 0;
+  const saveScale = async () => {
+    if (scalePixels < 5 || !(scaleMeters > 0)) return;
+    try {
+      await saveSettings({ meters_per_map_pixel: Number((scaleMeters / scalePixels).toFixed(4)) });
+      setFrameState(`Scara hărții a fost salvată: 1 px = ${(scaleMeters / scalePixels).toFixed(3)} m.`);
+      setMapTool(null);
+      setScalePoints([]);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Nu s-a putut salva scara hărții.");
+    }
   };
 
   const addCamera = async () => {
@@ -434,8 +456,9 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
     telemetry,
     cameras,
     alignPoints: alignPairs.map((pair, index) => ({ x: pair.map[0], y: pair.map[1], label: String(index + 1) })),
-    pendingPolygon: mapTool === "fov" ? pendingFov : [],
-    densityThreshold: settings?.density_threshold
+    pendingPolygon: mapTool === "fov" ? pendingFov : mapTool === "scale" ? scalePoints : [],
+    densityThreshold: settings?.density_threshold,
+    metersPerMapPixel: settings?.meters_per_map_pixel
   };
   const calibrated = selectedCamera?.persp?.mode === "manual";
   const pairErrors = selectedCamera && calibrated && alignPairs.length >= 2 ? alignErrors[selectedCamera.id] ?? [] : [];
@@ -524,6 +547,44 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
                   Anulează
                 </button>
               </>
+            )}
+            <button
+              type="button"
+              className="feature-button"
+              disabled={!settings}
+              onClick={() => { setPendingFov([]); setScalePoints([]); setMapTool("scale"); }}
+            >
+              Calibrează scara hărții
+            </button>
+            {mapTool === "scale" && (
+              <div className="feature-scale-tool">
+                <span>
+                  Alege pe hartă două puncte la distanță cunoscută (de ex. lățimea scenei).
+                  {settings && ` Acum: 1 px = ${settings.meters_per_map_pixel.toFixed(3)} m.`}
+                </span>
+                <label htmlFor="fci-scale-meters">
+                  Distanța reală (m)
+                  <input
+                    id="fci-scale-meters"
+                    type="number"
+                    min="1"
+                    max="2000"
+                    value={scaleMeters}
+                    onChange={(event) => setScaleMeters(Number(event.target.value))}
+                  />
+                </label>
+                <span>
+                  {scalePoints.length < 2
+                    ? `${scalePoints.length}/2 puncte`
+                    : `${scalePixels.toFixed(0)} px → 1 px = ${(scaleMeters / scalePixels).toFixed(3)} m`}
+                </span>
+                <button type="button" className="feature-button feature-button-primary" disabled={scalePixels < 5 || !(scaleMeters > 0)} onClick={() => void saveScale()}>
+                  Salvează scara
+                </button>
+                <button type="button" className="feature-button" onClick={() => { setMapTool(null); setScalePoints([]); }}>
+                  Anulează
+                </button>
+              </div>
             )}
           </div>
           <label htmlFor="fci-camera-select">Cameră activă</label>
@@ -663,7 +724,7 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
 
         <div className="feature-map-column">
           <div className="feature-map" aria-label="Heatmap și poziții FCI suprapuse pe harta festivalului">
-            {mapTool && <div className="map-pick-instruction">Selectează pe harta oficială {mapTool === "position" ? "poziția camerei" : mapTool === "fov" ? "colțurile acoperirii FOV" : pendingAlignImage ? "același loc ca reperul ales pe feed" : "— întâi alege reperul pe feed-ul de mai jos"}.</div>}
+            {mapTool && <div className="map-pick-instruction">Selectează pe harta oficială {mapTool === "position" ? "poziția camerei" : mapTool === "fov" ? "colțurile acoperirii FOV" : mapTool === "scale" ? "două puncte la distanță cunoscută" : pendingAlignImage ? "același loc ca reperul ales pe feed" : "— întâi alege reperul pe feed-ul de mai jos"}.</div>}
             <FestivalMap baseMap="official" machineVision={overlay} onMapPointPick={placeMapPoint} />
           </div>
 

@@ -102,19 +102,24 @@ export function useFciTelemetry({ withTracks = false }: { withTracks?: boolean }
     };
   }, [refresh, withTracks]);
 
-  /** Saves the persons/m² alert threshold (the rest of the settings unchanged). */
-  const saveDensityThreshold = useCallback(async (densityThreshold: number) => {
+  /** Saves some FCI settings, keeping the others unchanged. */
+  const saveSettings = useCallback(async (changes: Partial<FciSettings>) => {
     if (!settings) return;
-    const next = { ...settings, density_threshold: densityThreshold };
+    const next = { ...settings, ...changes };
     setSettings(next);
     const response = await fetch(`${FCI_API_BASE}/api/settings`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(next)
     });
-    if (!response.ok) throw new Error(`Nu s-a putut salva pragul de densitate (HTTP ${response.status}).`);
+    if (!response.ok) throw new Error(`Nu s-au putut salva setările FCI (HTTP ${response.status}).`);
     setSettings((await response.json()) as FciSettings);
   }, [settings]);
 
-  return { cameras, telemetry, settings, connection, error, setError, refresh, saveDensityThreshold };
+  const saveDensityThreshold = useCallback(
+    (densityThreshold: number) => saveSettings({ density_threshold: densityThreshold }),
+    [saveSettings]
+  );
+
+  return { cameras, telemetry, settings, connection, error, setError, refresh, saveSettings, saveDensityThreshold };
 }

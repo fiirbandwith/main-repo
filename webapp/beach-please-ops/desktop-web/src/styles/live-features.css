@@ -459,3 +459,22 @@
   color: #f87171;
   font-size: 0.8rem;
 }
+
+.feature-scale-tool {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  font-size: 0.82rem;
+}
+.feature-scale-tool label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.feature-scale-tool input {
+  width: 6rem;
+  padding: 0.25rem 0.4rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+}

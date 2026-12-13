@@ -27,9 +27,10 @@ export function HeatmapWindow({
   const { cameras, telemetry, settings, connection, saveDensityThreshold } = useFciTelemetry();
   const [thresholdError, setThresholdError] = useState<string | null>(null);
   const densityThreshold = settings?.density_threshold;
+  const metersPerMapPixel = settings?.meters_per_map_pixel;
   const machineVision = useMemo(
-    () => ({ telemetry, cameras, densityThreshold }),
-    [telemetry, cameras, densityThreshold]
+    () => ({ telemetry, cameras, densityThreshold, metersPerMapPixel }),
+    [telemetry, cameras, densityThreshold, metersPerMapPixel]
   );
 
   const sortedZones = [...zones].sort((a, b) => b.density - a.density);

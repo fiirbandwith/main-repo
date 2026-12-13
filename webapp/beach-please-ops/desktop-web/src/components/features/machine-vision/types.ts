@@ -95,4 +95,6 @@ export interface FciMapOverlay {
   pendingPolygon?: MapPoint[];
   /** Persons/m² shown as the hottest heatmap colour (the FCI alert threshold). */
   densityThreshold?: number;
+  /** FCI map scale (metres per canonical map pixel), used for the 5×5 m density cells. */
+  metersPerMapPixel?: number;
 }

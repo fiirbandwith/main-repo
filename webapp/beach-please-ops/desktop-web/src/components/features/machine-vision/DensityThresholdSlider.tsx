@@ -49,7 +49,7 @@ export default function DensityThresholdSlider({
         onBlur={commit}
       />
       <span className="fci-density-threshold-hint">
-        Peste acest prag FCI dă alertă de densitate critică; pe heatmap, roșul înseamnă aproximativ pragul.
+        Heatmap în pers/m² pe pătrate de 5×5 m: roșu = pragul, verde ≈ jumătate. Peste prag, FCI dă alertă de densitate critică.
       </span>
     </div>
   );

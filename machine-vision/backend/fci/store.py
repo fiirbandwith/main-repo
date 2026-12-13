@@ -219,7 +219,14 @@ class Store:
         self.refresh()
 
     def update_settings(self, s: Settings):
+        scale_changed = s.meters_per_map_pixel != self.settings.meters_per_map_pixel
         self.settings = s
+        if scale_changed:
+            # The camera model (height, range) is solved in metres, so a new map
+            # scale needs the landmark calibration solved again.
+            for cam in self.cameras.values():
+                if len(cam.get("align_pairs") or []) >= 2:
+                    solve_alignment(cam, s.meters_per_map_pixel, cam.get("align_estimate_extra", True))
         self.save()
         for cam_id in self.cameras:
             self.reprocess(cam_id, refresh=False)

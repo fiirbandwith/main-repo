@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from "geojson";
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import mapProject from "../../../../festival_map_studio_project.json";
 import type { FciMapOverlay } from "@/components/features/machine-vision/types";
 
@@ -277,13 +277,63 @@ function addStudioLayers(map: MapLibreMap) {
 }
 
 /**
- * Heatmap intensity from the persons/m² alert threshold: a lower threshold
- * reaches red sooner (intensity scales with 1/threshold).
+ * Density heatmap in persons/m², computed like FCI does it: people are counted
+ * in 5×5 m cells (at the FCI map scale) and each cell becomes one heatmap
+ * point weighted density / threshold. With the colour ramp below, a cell at
+ * the alert threshold is red, half of it green, at any zoom level.
  */
-const HEATMAP_INTENSITY_AT_DEFAULT = 0.015;
-function heatmapIntensity(densityThreshold?: number) {
-  const threshold = densityThreshold && densityThreshold > 0 ? densityThreshold : 3.5;
-  return Math.min(4, Math.max(0.01, HEATMAP_INTENSITY_AT_DEFAULT * (3.5 / threshold)));
+const DENSITY_CELL_M = 5;
+// MapLibre's kernel peaks at ~0.4·weight and neighbouring cells add ~60 %,
+// so a uniform crowd exactly at the threshold reaches heatmap-density ≈ 1.
+const DENSITY_HEATMAP_INTENSITY = 1.55;
+const DENSITY_HEATMAP_COLOR: ExpressionSpecification = [
+  "interpolate", ["linear"], ["heatmap-density"],
+  0, "rgba(56,189,248,0)",
+  0.08, "rgba(56,189,248,0.35)",
+  0.3, "#38bdf8",
+  0.55, "#34d399",
+  0.8, "#fbbf24",
+  1, "#f43f5e"
+];
+
+function densityCellPx(metersPerMapPixel?: number) {
+  const mpp = metersPerMapPixel && metersPerMapPixel > 0 ? metersPerMapPixel : 0.35;
+  return Math.max(DENSITY_CELL_M / mpp, 15);
+}
+
+function densityCells(overlay?: FciMapOverlay): FeatureCollection<Point, { weight: number; density: number }> {
+  const points = overlay?.telemetry?.points_2d ?? [];
+  const threshold = overlay?.densityThreshold && overlay.densityThreshold > 0 ? overlay.densityThreshold : 3.5;
+  const cellPx = densityCellPx(overlay?.metersPerMapPixel);
+  const cellArea = (cellPx * (overlay?.metersPerMapPixel || 0.35)) ** 2;
+  const cells = new Map<string, { cx: number; cy: number; count: number }>();
+  for (const point of points) {
+    const cx = Math.floor(point.x / cellPx);
+    const cy = Math.floor(point.y / cellPx);
+    const key = `${cx}:${cy}`;
+    const cell = cells.get(key);
+    if (cell) cell.count += 1;
+    else cells.set(key, { cx, cy, count: 1 });
+  }
+  return {
+    type: "FeatureCollection",
+    features: [...cells.values()].map(({ cx, cy, count }) => {
+      const density = count / cellArea;
+      return {
+        type: "Feature",
+        properties: { weight: Math.min(density / threshold, 2), density },
+        geometry: { type: "Point", coordinates: toCoordinates({ x: (cx + 0.5) * cellPx, y: (cy + 0.5) * cellPx }) }
+      };
+    })
+  };
+}
+
+/** Heatmap radius: about 1.5 density cells, in screen pixels at the current zoom. */
+function densityRadius(map: MapLibreMap, metersPerMapPixel?: number) {
+  const cellPx = densityCellPx(metersPerMapPixel);
+  const a = map.project(toCoordinates({ x: 0, y: 0 }) as [number, number]);
+  const b = map.project(toCoordinates({ x: cellPx, y: 0 }) as [number, number]);
+  return Math.max(3, Math.hypot(b.x - a.x, b.y - a.y) * 1.5);
 }
 
 /** Interactive public map rendered from the Festival Map Studio export. */
@@ -407,17 +457,21 @@ export default function FestivalMap({
 
         const fci = fciFeatureCollections(machineVisionRef.current);
         map.addSource("fci-people", { type: "geojson", data: fci.people });
+        map.addSource("fci-density", { type: "geojson", data: densityCells(machineVisionRef.current) });
         map.addLayer({
           id: "fci-heatmap",
           type: "heatmap",
-          source: "fci-people",
+          source: "fci-density",
           paint: {
             "heatmap-weight": ["get", "weight"],
-            "heatmap-intensity": heatmapIntensity(machineVisionRef.current?.densityThreshold),
-            "heatmap-radius": 24,
-            "heatmap-opacity": 0.65,
-            "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(56,189,248,0)", 0.25, "#38bdf8", 0.5, "#34d399", 0.75, "#fbbf24", 1, "#f43f5e"]
+            "heatmap-intensity": DENSITY_HEATMAP_INTENSITY,
+            "heatmap-radius": densityRadius(map, machineVisionRef.current?.metersPerMapPixel),
+            "heatmap-opacity": 0.7,
+            "heatmap-color": DENSITY_HEATMAP_COLOR
           }
+        });
+        map.on("zoom", () => {
+          map.setPaintProperty("fci-heatmap", "heatmap-radius", densityRadius(map, machineVisionRef.current?.metersPerMapPixel));
         });
         map.addLayer({
           id: "fci-person-points",
@@ -609,8 +663,9 @@ export default function FestivalMap({
     const align = map.getSource("fci-align") as GeoJSONSource | undefined;
     const pending = map.getSource("fci-pending") as GeoJSONSource | undefined;
     people?.setData(data.people);
+    (map.getSource("fci-density") as GeoJSONSource | undefined)?.setData(densityCells(machineVision));
     if (map.getLayer("fci-heatmap")) {
-      map.setPaintProperty("fci-heatmap", "heatmap-intensity", heatmapIntensity(machineVision?.densityThreshold));
+      map.setPaintProperty("fci-heatmap", "heatmap-radius", densityRadius(map, machineVision?.metersPerMapPixel));
     }
     cameras?.setData(data.cameras);
     fov?.setData(data.fov);
