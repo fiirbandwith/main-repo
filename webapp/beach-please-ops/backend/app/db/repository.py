@@ -21,6 +21,8 @@ DEFAULT_SEED: Dict[str, Any] = {
     ],
     "schedule": [
         {
+            "id": "17-30-deschiderea-portilor-warm-up",
+            "durationMin": 105,
             "time": "17:30",
             "title": "Deschiderea Porților & Warm-Up",
             "place": "Intrarea Nord",
@@ -28,6 +30,8 @@ DEFAULT_SEED: Dict[str, Any] = {
             "desc": "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip.",
         },
         {
+            "id": "19-15-session-pe-nisip",
+            "durationMin": 90,
             "time": "19:15",
             "title": "Session pe Nisip",
             "place": "Beach Stage",
@@ -35,6 +39,8 @@ DEFAULT_SEED: Dict[str, Any] = {
             "desc": "Atmosferă relaxată de după-amiază cu picioarele în nisip și băuturi reci.",
         },
         {
+            "id": "20-45-apus-la-malul-marii",
+            "durationMin": 90,
             "time": "20:45",
             "title": "Apus la Malul Mării",
             "place": "Main Stage",
@@ -42,6 +48,8 @@ DEFAULT_SEED: Dict[str, Any] = {
             "desc": "Cel mai fotografiat moment al serii: muzică live chiar când soarele coboară peste mare.",
         },
         {
+            "id": "23-00-headliner-show",
+            "durationMin": 120,
             "time": "23:00",
             "title": "Headliner Show",
             "place": "Main Stage",
@@ -49,6 +57,8 @@ DEFAULT_SEED: Dict[str, Any] = {
             "desc": "Momentul principal al nopții, cu scenografie completă, lasere și mii de oameni în fața scenei.",
         },
         {
+            "id": "01-45-afterparty-pana-la-rasarit",
+            "durationMin": 240,
             "time": "01:45",
             "title": "Afterparty până la Răsărit",
             "place": "Zona Plajă",
@@ -227,6 +237,7 @@ class FestivalRepository:
         self._latest_alert: Optional[AiCrowdAlert] = None
         self._external_events: List[Dict[str, Any]] = []
         self._init_supabase()
+        self._persist_schedule_ids()
 
     def _init_supabase(self) -> None:
         if settings.SUPABASE_URL and settings.SUPABASE_KEY:
@@ -251,6 +262,14 @@ class FestivalRepository:
         seeded = copy.deepcopy(DEFAULT_SEED)
         self._save_local(seeded)
         return seeded
+
+    def _persist_schedule_ids(self) -> None:
+        """Scrie o singură dată în cache-ul local id-urile lipsă din datele vechi."""
+        if all(item.get("id") for item in self._state["schedule"]):
+            return
+        cms = FestivalCmsData(**{k: self._state[k] for k in FestivalCmsData.model_fields if k in self._state})
+        self._state["schedule"] = [item.model_dump() for item in cms.schedule]
+        self._save_local(self._state)
 
     def _save_local(self, state: Dict[str, Any]) -> None:
         self._local_path.write_text(

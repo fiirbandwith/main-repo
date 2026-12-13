@@ -29,7 +29,7 @@ export default function GuideSection({ guide }: { guide: GuideData }) {
 
   return (
     <section id="sec-ghid" className="page-section">
-      <SectionHead tag="03 // GHID RAPID" title="RĂSPUNSURI PE LOC" />
+      <SectionHead tag="04 // GHID RAPID" title="RĂSPUNSURI PE LOC" />
 
       <div className="card guide-card">
         <p className="guide-intro">

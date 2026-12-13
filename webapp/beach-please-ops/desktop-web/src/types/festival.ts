@@ -16,6 +16,9 @@ export interface HighlightItem {
 }
 
 export interface ScheduleItem {
+  id: string;
+  durationMin: number;
+  delayMin: number;
   time: string;
   title: string;
   place: string;

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CmsToolbar } from "@/components/CmsToolbar";
+import { toFestivalMinutes } from "@/components/features/smart-lineup/lineup";
 import { SidebarNav } from "@/components/SidebarNav";
 import { AiAlertWindow } from "@/components/windows/AiAlertWindow";
 import { FeedbackWindow } from "@/components/windows/FeedbackWindow";
@@ -34,6 +35,9 @@ const FALLBACK_CMS: FestivalCmsData = {
   ],
   schedule: [
     {
+      id: "17-30-deschiderea-portilor-warm-up",
+      durationMin: 105,
+      delayMin: 0,
       time: "17:30",
       title: "Deschiderea Porților & Warm-Up",
       place: "Intrarea Nord",
@@ -41,6 +45,9 @@ const FALLBACK_CMS: FestivalCmsData = {
       desc: "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip.",
     },
     {
+      id: "20-45-apus-la-malul-marii",
+      durationMin: 90,
+      delayMin: 0,
       time: "20:45",
       title: "Apus la Malul Mării",
       place: "Main Stage",
@@ -66,6 +73,15 @@ const FALLBACK_CMS: FestivalCmsData = {
   defaultGuideAnswer: "Punctul Info de lângă intrarea principală este deschis non-stop.",
 };
 
+/** Preia doar întârzierile de pe server, păstrând modificările nepublicate. */
+function mergeDelays(draft: FestivalCmsData, server: FestivalCmsData): FestivalCmsData {
+  const delays = new Map(server.schedule.map((item) => [item.id, item.delayMin]));
+  return {
+    ...draft,
+    schedule: draft.schedule.map((item) => ({ ...item, delayMin: delays.get(item.id) ?? item.delayMin })),
+  };
+}
+
 export default function OrganizerDashboardPage() {
   const [activeTab, setActiveTab] = useState<MainTabId>("win-program");
   // Once opened, Crowd Intelligence stays mounted (hidden) on other tabs so the
@@ -83,6 +99,12 @@ export default function OrganizerDashboardPage() {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [statusText, setStatusText] = useState("Modificările sunt pregătite pentru publicare.");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  // true cât timp există modificări CMS nepublicate.
+  const dirtyRef = useRef(false);
+  const updateDraft = (patch: Partial<FestivalCmsData>) => {
+    dirtyRef.current = true;
+    setCms((prev) => ({ ...prev, ...patch }));
+  };
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -128,7 +150,7 @@ export default function OrganizerDashboardPage() {
       setFeedbackError(null);
     },
     onCmsUpdated: (updatedCms) => {
-      setCms(updatedCms);
+      setCms((prev) => (dirtyRef.current ? mergeDelays(prev, updatedCms) : updatedCms));
     },
     onHeatmapUpdated: (updatedZones) => {
       setHeatmapZones(updatedZones);
@@ -148,9 +170,25 @@ export default function OrganizerDashboardPage() {
     },
   });
 
+  const handleDelay = async (itemId: string, delayMin: number) => {
+    try {
+      const saved = await opsApi.delaySchedule(itemId, delayMin);
+      setCms((prev) => (dirtyRef.current ? mergeDelays(prev, saved) : saved));
+      showToast(delayMin ? `Întârziere de ${delayMin} min anunțată ✓` : "Întârziere anulată ✓");
+    } catch (error) {
+      const unpublished = error instanceof Error && error.message.includes("failed (404");
+      showToast(unpublished ? "Publică mai întâi momentul nou." : "Nu s-a putut anunța întârzierea.");
+    }
+  };
+
   const handleSavePublic = async () => {
+    if (cms.schedule.some((item) => toFestivalMinutes(item.time) === null)) {
+      showToast("Corectează orele din program (format HH:MM).");
+      return;
+    }
     try {
       const saved = await opsApi.saveCms(cms);
+      dirtyRef.current = false;
       setCms(saved);
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, "0");
@@ -175,6 +213,7 @@ export default function OrganizerDashboardPage() {
   const handleResetDefault = async () => {
     try {
       const resetData = await opsApi.resetCms();
+      dirtyRef.current = false;
       setCms(resetData);
       setStatusText("Datele au revenit la varianta inițială.");
       showToast("Datele au revenit la varianta inițială.");
@@ -246,15 +285,16 @@ export default function OrganizerDashboardPage() {
         {activeTab === "win-program" && (
           <ProgramWindow
             schedule={cms.schedule}
-            onChange={(schedule) => setCms({ ...cms, schedule })}
+            onChange={(schedule) => updateDraft({ schedule })}
             onNotify={showToast}
+            onDelay={handleDelay}
           />
         )}
 
         {activeTab === "win-repere" && (
           <RepereWindow
             highlights={cms.highlights}
-            onChange={(highlights) => setCms({ ...cms, highlights })}
+            onChange={(highlights) => updateDraft({ highlights })}
             onNotify={showToast}
           />
         )}
@@ -262,7 +302,7 @@ export default function OrganizerDashboardPage() {
         {activeTab === "win-zone" && (
           <ZoneWindow
             zones={cms.zones}
-            onChange={(zones) => setCms({ ...cms, zones })}
+            onChange={(zones) => updateDraft({ zones })}
           />
         )}
 
@@ -271,13 +311,10 @@ export default function OrganizerDashboardPage() {
             guideAnswers={cms.guideAnswers}
             defaultGuideAnswer={cms.defaultGuideAnswer}
             onChangeAnswer={(key, val) =>
-              setCms({
-                ...cms,
-                guideAnswers: { ...cms.guideAnswers, [key]: val },
-              })
+              updateDraft({ guideAnswers: { ...cms.guideAnswers, [key]: val } })
             }
             onChangeDefault={(defaultGuideAnswer) =>
-              setCms({ ...cms, defaultGuideAnswer })
+              updateDraft({ defaultGuideAnswer })
             }
           />
         )}

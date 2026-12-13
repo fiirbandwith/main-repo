@@ -10,7 +10,7 @@ from app.api.v1.feedback import build_feedback_summary
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.repository import repository
-from app.ws.manager import ws_manager
+from app.ws.manager import public_ws_manager, ws_manager
 
 PUBLIC_ZONE_HEATMAP_IDS = {
     "ZONA 01": "main-stage",
@@ -144,6 +144,25 @@ def create_app() -> FastAPI:
             ws_manager.disconnect(websocket)
         except Exception:
             ws_manager.disconnect(websocket)
+
+    @app.websocket("/ws/public")
+    async def websocket_public_endpoint(websocket: WebSocket):
+        await public_ws_manager.connect(websocket)
+        try:
+            # Programul curent la fiecare (re)conectare, ca să nu rămână ore vechi.
+            await public_ws_manager.send_personal(
+                websocket,
+                "SCHEDULE_UPDATED",
+                {"schedule": [item.model_dump() for item in repository.get_cms().schedule]},
+            )
+            while True:
+                raw = await websocket.receive_text()
+                if raw.strip().upper() == "PING":
+                    await public_ws_manager.send_personal(websocket, "PONG", {"ok": True})
+        except WebSocketDisconnect:
+            public_ws_manager.disconnect(websocket)
+        except Exception:
+            public_ws_manager.disconnect(websocket)
 
     return app
 

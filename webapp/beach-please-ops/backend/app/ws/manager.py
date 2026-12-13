@@ -39,3 +39,5 @@ class ConnectionManager:
 
 
 ws_manager = ConnectionManager()
+# /ws/public: doar programul și întârzierile — niciodată date CCTV sau AI.
+public_ws_manager = ConnectionManager()

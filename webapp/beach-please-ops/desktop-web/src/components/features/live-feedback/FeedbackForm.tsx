@@ -115,7 +115,7 @@ export default function FeedbackForm({ zones }: { zones: Zone[] }) {
   return (
     <section id="sec-feedback" className="page-section live-feedback-section" aria-labelledby="feedback-title">
       <div className="live-feedback-intro">
-        <p className="live-feedback-kicker">05 // PULSE &amp; QUALITY CHECK</p>
+        <p className="live-feedback-kicker">06 // PULSE &amp; QUALITY CHECK</p>
         <h2 id="feedback-title">CUM E EXPERIENȚA TA?</h2>
         <p>Trimite rapid un feedback. Zona este detectată automat, iar echipa poate interveni mai repede.</p>
       </div>
