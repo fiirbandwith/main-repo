@@ -41,7 +41,7 @@ Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base com
 - Update `DEFAULT_SEED` (repository.py) and `FESTIVAL_DATA` (lib/data/festival.ts) with ids and durations.
 - Add a shared time helper: festival-night minutes, where times before 06:00 count as the next day (`01:45` → 25:45). `effectiveStart = time + delayMin`, `end = effectiveStart + durationMin`.
 
-### Phase 2: Backend delay flow
+### Phase 2: Backend delay flow — DONE
 - `POST /api/v1/cms/schedule/{item_id}/delay`, body `{ delayMin, note? }`: updates the item, saves, broadcasts `CMS_UPDATED` on `/ws/ops`, and sends a `SCHEDULE_DELAY` event `{ itemId, title, place, originalTime, newStart, delayMin, note, at }`.
 - `PUT /api/v1/cms`: diff the old and new schedule and send `SCHEDULE_DELAY` for any item whose effective start changed, so editing the time field also notifies.
 - New lightweight **`/ws/public`** (a second `ConnectionManager` instance) that only carries `SCHEDULE_DELAY` and `SCHEDULE_UPDATED` (the schedule only). Public clients never receive CCTV or AI data.

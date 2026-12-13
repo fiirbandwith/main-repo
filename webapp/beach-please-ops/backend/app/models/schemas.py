@@ -36,6 +36,11 @@ class ScheduleItem(BaseModel):
         return self
 
 
+class ScheduleDelayRequest(BaseModel):
+    delayMin: int = Field(..., ge=0, le=240)
+    note: Optional[str] = Field(None, max_length=200)
+
+
 class ZoneDetail(BaseModel):
     code: str = Field(..., examples=["ZONA 01"])
     tag: str = Field(..., examples=["ENERGIE MAXIMĂ"])

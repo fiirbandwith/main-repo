@@ -13,6 +13,16 @@
       "EXTERNAL_MODULE_EVENT": "Eveniment primit de la alte proiecte conectate (ticketing, brățări NFC, urgențe)"
     }
   },
+  "publicWebsocket": {
+    "endpoint": "/ws/public",
+    "events": {
+      "SCHEDULE_UPDATED": "{ schedule } — la conectare și la orice modificare a programului",
+      "SCHEDULE_DELAY": "{ itemId, title, place, originalTime, newStart, delayMin, note, at } — când ora efectivă a unui moment se schimbă"
+    }
+  },
+  "rest": {
+    "POST /api/v1/cms/schedule/{item_id}/delay": "Body { delayMin: 0-240, note? } — răspunde cu datele CMS actualizate; 404 dacă id-ul nu există"
+  },
   "integrationHeaders": {
     "X-Module-Key": "Cheie partajată între sub-proiecte (implicit: bp-dev-module-key-2026)"
   }
