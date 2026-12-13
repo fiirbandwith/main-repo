@@ -70,11 +70,11 @@ After installing the dependencies above, change back to the repository root and 
 .\scripts\Start-WebApp.ps1
 ```
 
-The script is at [`scripts/Start-WebApp.ps1`](scripts/Start-WebApp.ps1). It discovers the repository root relative to its own location, so it does not depend on the current working directory or a hard-coded checkout path. It opens separate PowerShell windows for the main API, FCI, Live Lyrics API, and Next.js; leave those windows open while using the app. If a service port is already in use, that service is skipped with a warning.
+The script is at [`scripts/Start-WebApp.ps1`](scripts/Start-WebApp.ps1). It discovers the repository root relative to its own location, so it does not depend on the current working directory or a hard-coded checkout path. It opens separate PowerShell windows for the main API, FCI, Live Lyrics API, the local LLM, and Next.js; leave those windows open while using the app. If a service port is already in use, that service is skipped with a warning.
 
-The script starts already-installed services; it does not install dependencies, start the optional local LLM, or launch the mobile app. Follow the setup steps above first. You can also use `-WhatIf` to check the detected repository and planned service windows without starting them.
+The local LLM uses `C:\AI_Portable\engine\llama-server.exe` with `C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf` by default; set `LLM_MODEL_PATH` if the model is elsewhere. If either asset is missing, the script warns and continues starting the other services, but lyric translations will be unavailable until a compatible LLM is running at `http://localhost:8080`. This is llama.cpp's `llama-server`, not Ollama. The script starts already-installed services; it does not install dependencies or launch the mobile app. Follow the setup steps above first. You can also use `-WhatIf` to check the detected repository and planned service windows without starting them.
 
-To start services manually instead, open four PowerShell terminals and leave each command running:
+To start services manually instead, open five PowerShell terminals and leave each command running:
 
 ```powershell
 # Terminal 1: main backend (8000)
@@ -89,13 +89,18 @@ Set-Location C:\Users\<you>\main-repo\machine-vision\backend
 ```
 
 ```powershell
-# Terminal 3: Live Lyrics API and music queue (8090)
+# Terminal 3: local LLM for Live Lyrics (8080)
+& "C:\AI_Portable\engine\llama-server.exe" -m "C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf" --n-gpu-layers 99 -c 8192 --port 8080 --parallel 2
+```
+
+```powershell
+# Terminal 4: Live Lyrics API and music queue (8090)
 Set-Location C:\Users\<you>\main-repo\live-music-translation\backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8090
 ```
 
 ```powershell
-# Terminal 4: Next.js webapp (3000)
+# Terminal 5: Next.js webapp (3000)
 Set-Location C:\Users\<you>\main-repo\webapp\beach-please-ops\desktop-web
 npm run dev
 ```

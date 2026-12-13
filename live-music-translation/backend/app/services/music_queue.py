@@ -229,6 +229,24 @@ class MusicQueue:
         async with self._lock:
             return await self._start_locked(stage_id, item_id, playback_speed)
 
+    async def restart(self, stage_id: str, item_id: str, playback_speed: float = 1.0) -> dict:
+        validate_stage_id(stage_id)
+        await self.initialize()
+        if not 0.25 <= playback_speed <= 4.0:
+            raise ValueError("playback_speed must be between 0.25 and 4.0")
+        async with self._lock:
+            item = self._find(item_id, stage_id)
+            if item["status"] != "completed":
+                raise QueueConflict("Only completed items can be restarted")
+            original_items = [dict(row) for row in self._items]
+            item["status"] = "queued"
+            try:
+                return await self._start_locked(stage_id, item_id, playback_speed)
+            except Exception:
+                self._items = original_items
+                self._persist()
+                raise
+
     async def _start_locked(
         self, stage_id: str, item_id: Optional[str] = None, playback_speed: float = 1.0
     ) -> dict:
