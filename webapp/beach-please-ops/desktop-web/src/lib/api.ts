@@ -48,6 +48,13 @@ export const opsApi = {
   saveCms: (cms: FestivalCmsData) =>
     requestOpsApi<FestivalCmsData>("/cms", "PUT", cms),
 
+  delaySchedule: (itemId: string, delayMin: number) =>
+    requestOpsApi<FestivalCmsData>(
+      `/cms/schedule/${encodeURIComponent(itemId)}/delay`,
+      "POST",
+      { delayMin }
+    ),
+
   resetCms: () => requestOpsApi<FestivalCmsData>("/cms/reset", "POST"),
 
   getHeatmap: () => requestOpsApi<HeatmapZone[]>("/heatmap"),

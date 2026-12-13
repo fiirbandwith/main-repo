@@ -47,7 +47,7 @@ Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base com
 - New lightweight **`/ws/public`** (a second `ConnectionManager` instance) that only carries `SCHEDULE_DELAY` and `SCHEDULE_UPDATED` (the schedule only). Public clients never receive CCTV or AI data.
 - Document the endpoint and events in `shared/contracts.json`.
 
-### Phase 3: Organizer UI (`/ops` → Program Concerte)
+### Phase 3: Organizer UI (`/ops` → Program Concerte) — DONE
 - `ProgramWindow`: a "Durată (min)" field, quick delay buttons `+5 / +10 / +15 / +30 / Reset` that call the delay endpoint right away (no Publish needed), a badge showing the original and new time, HH:MM validation, `crypto.randomUUID()` ids for new rows, and React keys by `id`.
 - Toast confirmation through the existing `showToast` in `ops/page.tsx`.
 
