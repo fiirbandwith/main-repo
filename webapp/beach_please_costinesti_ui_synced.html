@@ -1,0 +1,3515 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>BEACH, PLEASE! — Costinești</title>
+
+  <!-- Google Fonts: Chakra Petch & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & VARIABILE GLOBALE
+       ========================================================================== */
+    :root {
+      --bg-deep: #07050a;
+      --surface-card: rgba(18, 13, 26, 0.84);
+      --surface-elevated: rgba(25, 18, 36, 0.88);
+      --surface-chrome: rgba(13, 9, 20, 0.94);
+
+      --accent-primary: #f12aff;      /* Electric Fuchsia */
+      --accent-secondary: #56ff50;    /* Acid Lime */
+      --accent-tertiary: #006100;     /* Deep Jungle Green */
+
+      --text-main: #f7f4fb;
+      --text-muted: #c2b6d1;
+      --text-on-accent: #07050a;
+
+      --border-subtle: rgba(255, 255, 255, 0.16);
+      --border-primary: #f12aff;
+      --border-secondary: #56ff50;
+      --shadow-offset: 4px 4px 0px;
+
+      --font-display: "Chakra Petch", sans-serif;
+      --font-body: "Space Grotesk", sans-serif;
+
+      --sidebar-width: 260px;
+      --mobile-header-height: 58px;
+      --bottom-bar-height: 64px;
+      --container-max: 1040px;
+      --map-container-max: 1360px;
+    }
+
+    /* ==========================================================================
+       2. RESETARE & COLȚURI DREPTE (border-radius: 0)
+       ========================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      line-height: 1.55;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Fundal Canvas persistent: Apus la malul mării + 3D Sun Grid */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      display: block;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    .hidden-view {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       3. LAYOUT MOBIL & TABLETĂ (< 1024px)
+       ========================================================================== */
+    .desktop-sidebar {
+      display: none;
+    }
+
+    .mobile-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--mobile-header-height);
+      background: var(--surface-chrome);
+      backdrop-filter: blur(8px);
+      border-bottom: 2px solid var(--border-primary);
+      padding: 0 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--surface-chrome);
+      backdrop-filter: blur(8px);
+      border-top: 2px solid var(--border-primary);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+    }
+
+    .main-content {
+      position: relative;
+      z-index: 1;
+      padding: 1.5rem 1rem calc(var(--bottom-bar-height) + 2.75rem) 1rem;
+    }
+
+    .content-container {
+      max-width: var(--container-max);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3rem;
+    }
+
+    .content-container.map-wide {
+      max-width: var(--map-container-max);
+    }
+
+    .page-section {
+      scroll-margin-top: calc(var(--mobile-header-height) + 1rem);
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .hero-layout,
+    .schedule-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .schedule-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .zones-grid,
+    .map-points-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    @media (min-width: 640px) and (max-width: 1023px) {
+      .main-content {
+        padding: 2rem 1.75rem calc(var(--bottom-bar-height) + 3rem) 1.75rem;
+      }
+
+      .zones-grid,
+      .map-points-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    /* ==========================================================================
+       4. LAYOUT DESKTOP & LAPTOP (>= 1024px) — SIDEBAR FIX, FĂRĂ BOTTOM BAR
+       ========================================================================== */
+    @media (min-width: 1024px) {
+      .mobile-header,
+      .bottom-bar {
+        display: none !important;
+      }
+
+      .desktop-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: var(--sidebar-width);
+        z-index: 40;
+        background: var(--surface-chrome);
+        backdrop-filter: blur(10px);
+        border-right: 2px solid var(--border-primary);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 1.5rem 1.2rem;
+      }
+
+      .main-content {
+        margin-left: var(--sidebar-width);
+        padding: 2.5rem 2.25rem 4rem 2.25rem;
+      }
+
+      .content-container {
+        gap: 4rem;
+      }
+
+      .page-section {
+        scroll-margin-top: 2rem;
+      }
+
+      .hero-layout {
+        display: grid;
+        grid-template-columns: 1.45fr 1fr;
+        gap: 1.75rem;
+        align-items: stretch;
+      }
+
+      .schedule-layout {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 1.75rem;
+        align-items: start;
+      }
+
+      .zones-grid,
+      .map-points-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1.5rem;
+      }
+    }
+
+    /* ==========================================================================
+       5. COMPONENTE NAVIGAȚIE (SIDEBAR & BOTTOM BAR)
+       ========================================================================== */
+    .sidebar-brand {
+      padding-bottom: 1.15rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--accent-secondary);
+      margin-bottom: 0.45rem;
+    }
+
+    .sidebar-nav-title {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.2;
+      color: var(--text-main);
+    }
+
+    .brand-sub {
+      margin: 0.25rem 0 0 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      margin: 1.4rem 0 auto 0;
+    }
+
+    .sidebar-divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 0.55rem 0;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--text-muted);
+      border: 2px solid transparent;
+      padding: 0.72rem 0.85rem;
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-link-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.7rem;
+    }
+
+    .nav-link:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .nav-link.active {
+      color: var(--text-main);
+      background: rgba(241, 42, 255, 0.14);
+      border-color: var(--border-primary);
+    }
+
+    .nav-link.map-link.active {
+      background: rgba(86, 255, 80, 0.12);
+      border-color: var(--border-secondary);
+    }
+
+    .nav-index {
+      color: var(--accent-secondary);
+      font-size: 0.78rem;
+    }
+
+    .sidebar-footer {
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    /* Cadran mărit și evidențiat pentru ORA LOCALĂ pe Desktop */
+    .sidebar-clock-card {
+      border: 2px solid var(--accent-secondary);
+      box-shadow: 3px 3px 0 var(--accent-primary);
+      background: rgba(86, 255, 80, 0.08);
+      padding: 0.7rem 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .clock-label-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .clock-pulse {
+      width: 9px;
+      height: 9px;
+      background: var(--accent-secondary);
+      box-shadow: 0 0 10px var(--accent-secondary);
+      display: inline-block;
+    }
+
+    .clock-label {
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+
+    .clock-value {
+      font-family: var(--font-display);
+      color: var(--accent-secondary);
+      font-weight: 700;
+      font-size: 1.55rem;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 12px rgba(86, 255, 80, 0.45);
+    }
+
+    /* Header mobil & Bottom Bar */
+    .mobile-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    /* Cadran mărit și evidențiat pentru ORA pe Mobil/Tabletă */
+    .mobile-clock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      border: 2px solid var(--accent-secondary);
+      background: rgba(86, 255, 80, 0.1);
+      box-shadow: 2px 2px 0 var(--accent-primary);
+      padding: 0.28rem 0.6rem;
+    }
+
+    .mobile-clock-tag {
+      font-family: var(--font-display);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+
+    .mobile-clock {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      line-height: 1;
+      font-weight: 700;
+      color: var(--accent-secondary);
+      text-shadow: 0 0 10px rgba(86, 255, 80, 0.4);
+    }
+
+    .bottom-nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.22rem;
+      background: transparent;
+      border: none;
+      border-top: 3px solid transparent;
+      color: var(--text-muted);
+      font-family: var(--font-display);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      padding: 0.35rem 0.15rem;
+      min-height: 48px;
+      transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .bottom-nav-btn:hover {
+      color: var(--text-main);
+    }
+
+    .bottom-nav-btn.active {
+      color: var(--accent-secondary);
+      border-top-color: var(--accent-secondary);
+      background: rgba(86, 255, 80, 0.1);
+    }
+
+    /* ==========================================================================
+       6. CARDURI, TIPOGRAFIE & BUTOANE
+       ========================================================================== */
+    .card {
+      background: var(--surface-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid var(--border-subtle);
+      padding: 1.5rem;
+    }
+
+    .card-primary {
+      border-color: var(--border-primary);
+      box-shadow: var(--shadow-offset) var(--accent-primary);
+    }
+
+    .card-secondary {
+      background: var(--surface-elevated);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-color: var(--border-secondary);
+      box-shadow: var(--shadow-offset) var(--accent-secondary);
+    }
+
+    /* Pe Mobil & Tabletă (< 1024px): cadrane ușor transparente pentru a lăsa vizibil apusul & Sun Grid-ul */
+    @media (max-width: 1023px) {
+      .card {
+        background: rgba(18, 13, 26, 0.66);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+
+      .card-secondary {
+        background: rgba(25, 18, 36, 0.72);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+    }
+
+    .card-note {
+      border-color: var(--accent-tertiary);
+    }
+
+    .card-note strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      color: var(--accent-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    .card-note p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent-secondary);
+      display: inline-block;
+      box-shadow: 0 0 8px var(--accent-secondary);
+    }
+
+    /* Logo Vectorial BEACH, PLEASE! în cadranul Hero */
+    .hero-logo-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding-bottom: 1rem;
+      margin-bottom: 1.1rem;
+      border-bottom: 2px solid rgba(241, 42, 255, 0.35);
+    }
+
+    .bp-logo-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .bp-logo-emblem {
+      width: 52px;
+      height: 52px;
+      flex-shrink: 0;
+      border: 2px solid var(--accent-secondary);
+      box-shadow: 3px 3px 0 var(--accent-primary);
+      background: #0d0914;
+      display: block;
+    }
+
+    .bp-logo-words {
+      display: flex;
+      flex-direction: column;
+      line-height: 0.94;
+      font-family: var(--font-display);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .bp-word-top {
+      font-size: clamp(1.3rem, 2.3vw, 1.75rem);
+      color: var(--text-main);
+      letter-spacing: 0.04em;
+    }
+
+    .bp-word-bottom {
+      font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+      color: var(--accent-primary);
+      letter-spacing: 0.03em;
+      text-shadow: 2px 2px 0 rgba(86, 255, 80, 0.35);
+    }
+
+    .bp-logo-tag {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--accent-secondary);
+      border-left: 2px solid var(--accent-secondary);
+      padding-left: 0.65rem;
+    }
+
+    .bp-logo-tag span:last-child {
+      color: var(--text-muted);
+      font-size: 0.68rem;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-secondary);
+      margin-bottom: 0.65rem;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3.6vw, 3rem);
+      line-height: 1.06;
+      margin: 0 0 1rem 0;
+      text-transform: uppercase;
+    }
+
+    .text-primary {
+      color: var(--accent-primary);
+    }
+
+    .text-secondary {
+      color: var(--accent-secondary);
+    }
+
+    .hero-lead {
+      margin: 0 0 1.5rem 0;
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 52ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 0.65rem;
+      margin-bottom: 0.9rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-display);
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      background: var(--accent-primary);
+      color: var(--text-on-accent);
+      padding: 0.15rem 0.55rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-family: var(--font-display);
+    }
+
+    .badge-secondary {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+    }
+
+    .highlights-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 1rem 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      font-size: 0.94rem;
+    }
+
+    .tip-box {
+      padding: 0.7rem 0.85rem;
+      border-left: 3px solid var(--accent-primary);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .section-head {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .section-tag {
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent-secondary);
+      letter-spacing: 0.1em;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 2.5vw, 2rem);
+      margin: 0;
+      text-transform: uppercase;
+    }
+
+    /* Butoane */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+      padding: 0.78rem 1.2rem;
+      border: 2px solid var(--text-main);
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: translate(2px, 2px);
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: var(--text-on-accent);
+      border-color: var(--accent-primary);
+    }
+
+    .btn-primary:hover {
+      background: #ff4dff;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--accent-secondary);
+      border-color: var(--border-secondary);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(86, 255, 80, 0.12);
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    /* ==========================================================================
+       7. PROGRAM, GHID, ZONE & PAGINA HARTĂ
+       ========================================================================== */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .filter-btn {
+      background: transparent;
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      padding: 0.45rem 0.85rem;
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+      border-color: var(--accent-secondary);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    .schedule-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+    }
+
+    .schedule-table th,
+    .schedule-table td {
+      text-align: left;
+      padding: 0.75rem 0.65rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .schedule-table th {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      color: var(--accent-secondary);
+      border-bottom: 2px solid var(--border-primary);
+    }
+
+    .schedule-table tbody tr {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .schedule-table tbody tr:hover,
+    .schedule-table tbody tr.selected-row {
+      background: rgba(241, 42, 255, 0.16);
+    }
+
+    .detail-title {
+      margin: 0 0 0.45rem 0;
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      color: var(--accent-primary);
+    }
+
+    .detail-desc {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--text-muted);
+    }
+
+    /* Ghid Rapid */
+    .guide-card {
+      max-width: 720px;
+    }
+
+    .guide-intro {
+      margin: 0 0 1rem 0;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .quick-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .pill-btn {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      border: 1px solid var(--border-secondary);
+      padding: 0.45rem 0.8rem;
+      font-family: var(--font-body);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .pill-btn:hover,
+    .pill-btn.active {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+    }
+
+    .guide-output {
+      background: rgba(0, 0, 0, 0.42);
+      border-left: 3px solid var(--accent-secondary);
+      padding: 0.95rem 1rem;
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+    }
+
+    .guide-form {
+      display: flex;
+      gap: 0.65rem;
+    }
+
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(0, 0, 0, 0.5);
+      border: 2px solid var(--border-subtle);
+      color: var(--text-main);
+      padding: 0.7rem 0.85rem;
+      font-family: var(--font-body);
+      font-size: 0.94rem;
+    }
+
+    .text-input:focus {
+      outline: none;
+      border-color: var(--accent-primary);
+    }
+
+    /* Zone Festival — Accordion */
+    .zone-card {
+      padding: 0;
+      border-color: var(--border-subtle);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .zone-card:hover {
+      border-color: var(--border-primary);
+    }
+
+    .zone-card.is-open {
+      border-color: var(--border-secondary);
+      box-shadow: var(--shadow-offset) var(--accent-secondary);
+    }
+
+    .zone-accordion-trigger {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-family: inherit;
+      text-align: left;
+      padding: 1.35rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+
+    .zone-accordion-trigger:focus-visible {
+      outline: 2px solid var(--accent-secondary);
+      outline-offset: -2px;
+    }
+
+    .zone-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      color: var(--accent-secondary);
+    }
+
+    .zone-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+    }
+
+    .zone-card h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      color: var(--accent-primary);
+    }
+
+    .zone-accordion-icon {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--border-secondary);
+      color: var(--accent-secondary);
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      line-height: 1;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .zone-card.is-open .zone-accordion-icon {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+    }
+
+    .zone-summary {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .zone-accordion-panel {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.24s ease;
+    }
+
+    .zone-card.is-open .zone-accordion-panel {
+      grid-template-rows: 1fr;
+    }
+
+    .zone-accordion-inner {
+      overflow: hidden;
+    }
+
+    .zone-accordion-content {
+      padding: 0 1.5rem 1.4rem 1.5rem;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: 0.15rem;
+      padding-top: 1rem;
+    }
+
+    .zone-list-title {
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-secondary);
+      margin-bottom: 0.65rem;
+    }
+
+    .zone-items-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      font-size: 0.9rem;
+      color: var(--text-main);
+    }
+
+    .zone-items-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      line-height: 1.4;
+    }
+
+    .zone-item-bullet {
+      width: 7px;
+      height: 7px;
+      background: var(--accent-primary);
+      flex-shrink: 0;
+      margin-top: 0.42rem;
+    }
+
+    .footer-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border-subtle);
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .footer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
+    /* ==========================================================================
+       8. PAGINA DEDICATĂ HARTĂ INTERACTIVĂ (#harta)
+       ========================================================================== */
+    .map-shell-card {
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      padding: 0.75rem 1.15rem;
+      background: rgba(13, 9, 20, 0.9);
+      border-bottom: 2px solid var(--border-secondary);
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .map-toolbar-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      color: var(--accent-secondary);
+      letter-spacing: 0.08em;
+    }
+
+    .map-coords {
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* Spațiu extins generos pentru harta interactivă */
+    .interactive-map-stage {
+      width: 100%;
+      min-height: clamp(460px, 68vh, 800px);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem 1.25rem;
+      gap: 0.9rem;
+      background:
+        linear-gradient(to right, rgba(86, 255, 80, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(241, 42, 255, 0.06) 1px, transparent 1px),
+        rgba(7, 5, 10, 0.48);
+      background-size: 36px 36px;
+    }
+
+    @media (min-width: 1024px) {
+      .interactive-map-stage {
+        min-height: clamp(560px, 72vh, 840px);
+      }
+    }
+
+    .map-placeholder-icon {
+      color: var(--accent-secondary);
+      opacity: 0.95;
+    }
+
+    .map-placeholder-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.25rem, 2.3vw, 1.65rem);
+      color: var(--text-main);
+    }
+
+    .map-placeholder-desc {
+      margin: 0;
+      max-width: 60ch;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .code-inline {
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      color: var(--accent-secondary);
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid var(--border-subtle);
+      padding: 0.12rem 0.45rem;
+    }
+
+    /* ==========================================================================
+       9. HARTĂ SIMULATĂ, PIN-URI INTERACTIVE & POP-UP CLICK & COLLECT
+       ========================================================================== */
+    .map-toolbar-actions {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .orders-pill-btn {
+      background: rgba(86, 255, 80, 0.14);
+      color: var(--accent-secondary);
+      border: 2px solid var(--border-secondary);
+      padding: 0.3rem 0.65rem;
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .orders-pill-btn:hover {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+    }
+
+    .interactive-map-stage {
+      padding: 0;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .festival-map-canvas {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: clamp(420px, 60vh, 720px);
+      overflow: hidden;
+    }
+
+    .festival-map-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Pin-uri interactive pe hartă */
+    .map-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 5;
+      background: rgba(13, 9, 20, 0.94);
+      border: 2px solid var(--border-primary);
+      box-shadow: 4px 4px 0 var(--accent-primary);
+      color: var(--text-main);
+      padding: 0.55rem 0.75rem;
+      min-width: 148px;
+      min-height: 48px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 0.18rem;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .map-pin:hover,
+    .map-pin:focus-visible {
+      transform: translate(-50%, -52%);
+      background: rgba(28, 18, 42, 0.98);
+    }
+
+    .map-pin.pin-info {
+      border-color: var(--border-secondary);
+      box-shadow: 4px 4px 0 var(--accent-secondary);
+    }
+
+    .map-pin-tag {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+
+    .map-pin.pin-info .map-pin-tag {
+      color: var(--accent-secondary);
+    }
+
+    .map-pin-title {
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.15;
+    }
+
+    .map-pin-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .map-pin.pin-fastest {
+      border-color: var(--accent-secondary);
+      box-shadow: 0 0 0 3px rgba(86, 255, 80, 0.35), 6px 6px 0 var(--accent-secondary);
+      background: rgba(16, 28, 22, 0.98);
+      z-index: 12;
+      animation: fastestPinPulse 1.1s ease-in-out infinite alternate;
+    }
+
+    @keyframes fastestPinPulse {
+      from {
+        transform: translate(-50%, -50%) scale(1);
+      }
+      to {
+        transform: translate(-50%, -52%) scale(1.06);
+      }
+    }
+
+    .fastest-route-banner {
+      padding: 0.75rem 1.15rem;
+      background: rgba(86, 255, 80, 0.14);
+      border-bottom: 2px solid var(--border-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      font-size: 0.88rem;
+    }
+
+    .fastest-route-banner strong {
+      font-family: var(--font-display);
+      color: var(--accent-secondary);
+      letter-spacing: 0.04em;
+    }
+
+    .fast-food-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      padding: 0.75rem 0.9rem;
+      background: rgba(86, 255, 80, 0.08);
+      border: 1px solid var(--border-secondary);
+    }
+
+    .fast-food-meta {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    .fast-food-meta strong {
+      color: var(--accent-secondary);
+      font-family: var(--font-display);
+    }
+
+    @media (max-width: 639px) {
+      .map-pin {
+        min-width: 126px;
+        padding: 0.42rem 0.55rem;
+      }
+
+      .map-pin-title {
+        font-size: 0.8rem;
+      }
+
+      .map-pin-sub {
+        display: none;
+      }
+    }
+
+    /* Legendă interactivă la baza hărții */
+    .map-legend-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.75rem 1.15rem;
+      background: rgba(13, 9, 20, 0.92);
+      border-top: 1px solid var(--border-subtle);
+      text-align: left;
+    }
+
+    .map-legend-hint {
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .map-legend-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .legend-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-primary);
+      color: var(--text-main);
+      padding: 0.38rem 0.68rem;
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .legend-chip:hover {
+      background: var(--accent-primary);
+      color: var(--text-on-accent);
+    }
+
+    .legend-chip.chip-info {
+      border-color: var(--border-secondary);
+      color: var(--accent-secondary);
+    }
+
+    .legend-chip.chip-info:hover {
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+    }
+
+    /* Pop-up Modal Meniu & Info Point */
+    .map-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(7, 5, 10, 0.84);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    .map-modal-dialog {
+      width: 100%;
+      max-width: 620px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #120d1a;
+      border: 2px solid var(--border-primary);
+      box-shadow: 6px 6px 0 var(--accent-primary);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .map-modal-dialog.modal-info-theme {
+      border-color: var(--border-secondary);
+      box-shadow: 6px 6px 0 var(--accent-secondary);
+    }
+
+    .map-modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.15rem 1.35rem;
+      background: #0d0914;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .map-modal-kicker {
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-secondary);
+      margin-bottom: 0.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .map-modal-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      color: var(--text-main);
+      text-transform: uppercase;
+    }
+
+    .map-modal-subtitle {
+      margin: 0.2rem 0 0 0;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .modal-close-btn {
+      background: transparent;
+      border: 2px solid var(--border-subtle);
+      color: var(--text-main);
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 0.4rem 0.65rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .modal-close-btn:hover {
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    .map-modal-body {
+      padding: 1.25rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* Lista produse meniu */
+    .menu-items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .menu-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 0.85rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .menu-item-row.has-qty {
+      border-color: var(--border-secondary);
+      background: rgba(86, 255, 80, 0.06);
+    }
+
+    .menu-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .menu-item-name {
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .menu-item-desc {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    .menu-item-price {
+      font-family: var(--font-display);
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--accent-secondary);
+      margin-top: 0.15rem;
+    }
+
+    .qty-stepper {
+      display: inline-flex;
+      align-items: center;
+      border: 2px solid var(--border-primary);
+      background: #0d0914;
+      flex-shrink: 0;
+    }
+
+    .qty-btn {
+      width: 36px;
+      height: 36px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .qty-btn:hover {
+      background: var(--accent-primary);
+      color: var(--text-on-accent);
+    }
+
+    .qty-value {
+      min-width: 32px;
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--accent-secondary);
+    }
+
+    /* Panou Checkout Click & Collect */
+    .cc-checkout-box {
+      padding: 1rem;
+      background: rgba(7, 5, 10, 0.72);
+      border: 2px solid var(--border-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+
+    .cc-input-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.65rem;
+    }
+
+    @media (min-width: 540px) {
+      .cc-input-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .cc-field label {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+      letter-spacing: 0.06em;
+    }
+
+    .cc-field input {
+      width: 100%;
+      background: #07050a;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      padding: 0.55rem 0.7rem;
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+    }
+
+    .cc-field input:focus {
+      outline: none;
+      border-color: var(--accent-secondary);
+    }
+
+    .cc-summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .cc-total-label {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .cc-total-amount {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--accent-secondary);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Panou Comunicare & Status Comandă Click & Collect */
+    .order-status-card {
+      border: 2px solid var(--border-secondary);
+      background: rgba(86, 255, 80, 0.06);
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .order-status-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .order-code-badge {
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      font-weight: 700;
+      background: var(--accent-secondary);
+      color: var(--text-on-accent);
+      padding: 0.22rem 0.6rem;
+    }
+
+    .order-state-pill {
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 0.22rem 0.6rem;
+      border: 1px solid var(--accent-primary);
+      color: var(--accent-primary);
+      background: rgba(241, 42, 255, 0.12);
+    }
+
+    .order-state-pill.ready {
+      border-color: var(--accent-secondary);
+      color: var(--accent-secondary);
+      background: rgba(86, 255, 80, 0.16);
+    }
+
+    .restaurant-comm-log {
+      background: #07050a;
+      border-left: 3px solid var(--accent-primary);
+      padding: 0.75rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+    }
+
+    .comm-log-title {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-primary);
+    }
+
+    .comm-log-entry {
+      color: var(--text-main);
+      line-height: 1.4;
+    }
+
+    .comm-log-time {
+      font-family: var(--font-display);
+      color: var(--accent-secondary);
+      font-size: 0.78rem;
+      margin-right: 0.35rem;
+    }
+
+    /* Info Point grid în Pop-up */
+    .info-point-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+    }
+
+    @media (min-width: 540px) {
+      .info-point-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .info-point-item {
+      padding: 0.85rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-secondary);
+    }
+
+    .info-point-item h4 {
+      margin: 0 0 0.25rem 0;
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      color: var(--accent-secondary);
+    }
+
+    .info-point-item p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <!-- Fundal Canvas persistent: Apus la malul mării + 3D Sun Grid -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- =========================================================================
+       SIDEBAR DESKTOP & LAPTOP (>= 1024px) — Ascuns pe telefon și tabletă
+       ========================================================================= -->
+  <aside class="desktop-sidebar" aria-label="Navigare principală desktop">
+    <div class="sidebar-brand">
+      <div class="brand-status">
+        <span class="status-dot"></span>
+        <span>LIVE • COSTINEȘTI</span>
+      </div>
+      <div class="sidebar-nav-title">GHID FESTIVAL</div>
+      <p class="brand-sub">Ediția de Vară • Plaja Nord</p>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Secțiuni și pagini festival">
+      <button type="button" class="nav-link active" data-route="home" data-jump="sec-acasa">
+        <span class="nav-link-left">
+          <span class="nav-index">01</span>
+          <span>Acasă &amp; Repere</span>
+        </span>
+      </button>
+
+      <button type="button" class="nav-link" data-route="home" data-jump="sec-program">
+        <span class="nav-link-left">
+          <span class="nav-index">02</span>
+          <span>Program pe Ore</span>
+        </span>
+      </button>
+
+      <button type="button" class="nav-link" data-route="home" data-jump="sec-ghid">
+        <span class="nav-link-left">
+          <span class="nav-index">03</span>
+          <span>Ghid Rapid</span>
+        </span>
+      </button>
+
+      <button type="button" class="nav-link" data-route="home" data-jump="sec-zone">
+        <span class="nav-link-left">
+          <span class="nav-index">04</span>
+          <span>Zone Festival</span>
+        </span>
+      </button>
+
+      <div class="sidebar-divider" role="separator"></div>
+
+      <button type="button" class="nav-link map-link" data-route="map">
+        <span class="nav-link-left">
+          <span class="nav-index">05</span>
+          <span>Hartă Festival</span>
+        </span>
+        <span aria-hidden="true">↗</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-clock-card" title="Ora locală Costinești">
+        <span class="clock-label-group">
+          <span class="clock-pulse" aria-hidden="true"></span>
+          <span class="clock-label">ORA LOCALĂ</span>
+        </span>
+        <span id="sidebar-clock" class="clock-value">20:45</span>
+      </div>
+      <button type="button" class="btn btn-primary btn-full" data-route="map">
+        DESCHIDE HARTA →
+      </button>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       HEADER COMPACT MOBIL & TABLETĂ (< 1024px) — Ascuns pe desktop
+       ========================================================================= -->
+  <header class="mobile-header">
+    <div class="mobile-brand">
+      <span class="status-dot"></span>
+      <span>COSTINEȘTI // LIVE</span>
+    </div>
+    <div class="mobile-clock-badge" title="Ora locală Costinești">
+      <span class="mobile-clock-tag">ORA</span>
+      <span id="mobile-clock" class="mobile-clock">20:45</span>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       CONȚINUT PRINCIPAL (Comută între Pagina Principală și Pagina Hartă)
+       ========================================================================= -->
+  <main class="main-content">
+
+    <!-- =======================================================================
+         PAGINA 1: PAGINA PRINCIPALĂ (index.html view)
+         ======================================================================= -->
+    <div id="view-home" class="content-container">
+
+      <!-- 01. ACASĂ & REPERE -->
+      <section id="sec-acasa" class="page-section" data-section="sec-acasa">
+        <div class="hero-layout">
+          <article class="card card-primary">
+            <!-- Logo oficial BEACH, PLEASE! mutat în cadranul Hero -->
+            <div class="hero-logo-banner" aria-label="Logo BEACH, PLEASE! Costinești">
+              <div class="bp-logo-lockup">
+                <svg
+                  class="bp-logo-emblem"
+                  viewBox="0 0 64 64"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="bpSunGrad" x1="32" y1="8" x2="32" y2="42" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#d4ff50" />
+                      <stop offset="55%" stop-color="#ff5ce1" />
+                      <stop offset="100%" stop-color="#f12aff" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Soare apus vaporwave cu dungi -->
+                  <circle cx="32" cy="26" r="16" fill="url(#bpSunGrad)" />
+                  <rect x="14" y="27" width="36" height="2.2" fill="#0d0914" />
+                  <rect x="14" y="32" width="36" height="3" fill="#0d0914" />
+                  <rect x="14" y="38" width="36" height="4" fill="#0d0914" />
+                  <!-- Orizont & valuri stilizate -->
+                  <line x1="6" y1="42" x2="58" y2="42" stroke="#56ff50" stroke-width="2.5" />
+                  <path d="M8 49L16 45L24 49L32 45L40 49L48 45L56 49" stroke="#f12aff" stroke-width="2.4" />
+                  <path d="M10 56L18 52L26 56L34 52L42 56L54 52" stroke="#56ff50" stroke-width="2" />
+                </svg>
+
+                <div class="bp-logo-words">
+                  <span class="bp-word-top">BEACH,</span>
+                  <span class="bp-word-bottom">PLEASE!</span>
+                </div>
+              </div>
+
+              <div class="bp-logo-tag">
+                <span>COSTINEȘTI</span>
+                <span>FESTIVAL • RO</span>
+              </div>
+            </div>
+
+            <div class="eyebrow">
+              <span class="status-dot"></span>
+              <span>EDIȚIA DE VARĂ • MAREA NEAGRĂ</span>
+            </div>
+
+            <h1 class="hero-title">
+              APUS PE PLAJĂ.<br />
+              <span class="text-primary">NOAPTE</span> DE <span class="text-secondary">FESTIVAL.</span>
+            </h1>
+
+            <p class="hero-lead">
+              Ghidul tău rapid pentru Costinești: orele concertelor, zonele de relaxare pe nisip și informații utile ca să te bucuri de festival fără griji.
+            </p>
+
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" data-route="home" data-jump="sec-program">
+                VEZI PROGRAMUL ZILEI →
+              </button>
+              <button type="button" class="btn btn-secondary" data-route="map">
+                VEZI HARTA
+              </button>
+            </div>
+          </article>
+
+          <aside class="card card-secondary">
+            <div class="card-header">
+              <span>REPERE AZI</span>
+              <span class="badge">LIVE</span>
+            </div>
+            <ul id="highlights-list" class="highlights-list"></ul>
+            <div class="tip-box">
+              💡 <strong>Sfat rapid:</strong> Încarcă-ți brățara din timp ca să eviți cozile la bar.
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 02. PROGRAMUL ZILEI -->
+      <section id="sec-program" class="page-section" data-section="sec-program">
+        <div class="section-head">
+          <span class="section-tag">02 // PROGRAMUL ZILEI</span>
+          <h2 class="section-title">CE SE ÎNTÂMPLĂ PE SCENE</h2>
+        </div>
+
+        <div class="schedule-layout">
+          <div class="card">
+            <div class="filter-bar" role="tablist" aria-label="Filtrează programul">
+              <button type="button" class="filter-btn active" data-filter="all">Toate</button>
+              <button type="button" class="filter-btn" data-filter="main">Scena Mare</button>
+              <button type="button" class="filter-btn" data-filter="beach">Pe Plajă</button>
+              <button type="button" class="filter-btn" data-filter="night">Noaptea</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="schedule-table">
+                <thead>
+                  <tr>
+                    <th>ORA</th>
+                    <th>MOMENT</th>
+                    <th>LOC</th>
+                  </tr>
+                </thead>
+                <tbody id="schedule-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="schedule-aside">
+            <article class="card card-secondary">
+              <div class="card-header">
+                <span>DETALII MOMENT</span>
+                <span id="detail-time" class="badge">17:30</span>
+              </div>
+              <h3 id="detail-title" class="detail-title">Deschiderea Porților &amp; Warm-Up</h3>
+              <p id="detail-desc" class="detail-desc">
+                Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip.
+              </p>
+            </article>
+
+            <article class="card card-note">
+              <strong>SFAT DE SEARĂ</strong>
+              <p>
+                Ia un hanorac subțire pentru orele de după miezul nopții — briza mării se simte puternic aproape de apă.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03. GHID RAPID -->
+      <section id="sec-ghid" class="page-section" data-section="sec-ghid">
+        <div class="section-head">
+          <span class="section-tag">03 // GHID RAPID</span>
+          <h2 class="section-title">RĂSPUNSURI PE LOC</h2>
+        </div>
+
+        <div class="card guide-card">
+          <p class="guide-intro">
+            Selectează o întrebare frecventă sau caută un cuvânt-cheie (ex: <em>intrare, brățară, plajă, tren</em>):
+          </p>
+
+          <div class="quick-pills" id="quick-questions">
+            <button type="button" class="pill-btn" data-q="intrare">Unde este intrarea?</button>
+            <button type="button" class="pill-btn" data-q="bratara">Cum încarc brățara?</button>
+            <button type="button" class="pill-btn" data-q="plaja">Pot sta pe plajă?</button>
+            <button type="button" class="pill-btn" data-q="transport">Cum ajung noaptea?</button>
+          </div>
+
+          <div id="guide-output" class="guide-output" role="status" aria-live="polite">
+            Alege o întrebare de mai sus pentru detalii imediate.
+          </div>
+
+          <form id="guide-form" class="guide-form">
+            <label for="guide-input" class="sr-only">Caută în ghidul festivalului</label>
+            <input
+              type="text"
+              id="guide-input"
+              class="text-input"
+              placeholder="Scrie aici (ex: apă, program, parcare)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary">CAUTĂ</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 04. ZONELE DIN FESTIVAL -->
+      <section id="sec-zone" class="page-section" data-section="sec-zone">
+        <div class="section-head">
+          <span class="section-tag">04 // ZONELE DIN FESTIVAL</span>
+          <h2 class="section-title">UNDE NE VEDEM</h2>
+        </div>
+
+        <div id="zones-grid" class="zones-grid"></div>
+
+        <div class="footer-strip">
+          <span>COSTINEȘTI • PLAJA NORD • ACCES DESCHIS</span>
+          <div class="footer-actions">
+            <button type="button" class="btn btn-primary" data-route="map">
+              HARTĂ FESTIVAL →
+            </button>
+            <button type="button" class="btn btn-secondary" data-route="home" data-jump="sec-acasa">
+              ↑ SUS
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- =======================================================================
+         PAGINA 2: PAGINĂ SEPARATĂ HARTĂ INTERACTIVĂ (#harta view)
+         ======================================================================= -->
+    <div id="view-map" class="content-container map-wide hidden-view" aria-live="polite">
+      <section class="page-section">
+        <div class="section-head">
+          <span class="section-tag">05 // ORIENTARE &amp; PERIMETRU INTERACTIV</span>
+          <h2 class="section-title">HARTA FESTIVALULUI</h2>
+        </div>
+
+        <!-- Container principal extins rezervat pentru harta interactivă -->
+        <div id="map-container" class="card card-primary map-shell-card">
+          <div class="map-toolbar">
+            <span class="map-toolbar-left">
+              <span class="status-dot"></span>
+              <span>HARTĂ INTERACTIVĂ • APASĂ PE UN PUNCT</span>
+            </span>
+            <div class="map-toolbar-actions">
+              <button type="button" id="btn-active-orders" class="orders-pill-btn hidden-view">
+                COMENZI CLICK &amp; COLLECT (<span id="active-orders-count">0</span>)
+              </button>
+              <span class="map-coords">COSTINEȘTI • 43.9542° N, 28.6368° E</span>
+            </div>
+          </div>
+
+          <div id="interactive-map-stage" class="interactive-map-stage">
+            <div id="fastest-route-banner" class="fastest-route-banner hidden-view" role="status" aria-live="polite"></div>
+            <div class="festival-map-canvas" role="region" aria-label="Plan interactiv festival Costinești">
+              <!-- Hartă vectorială stilizată a perimetrului BEACH, PLEASE! -->
+              <svg
+                class="festival-map-svg"
+                viewBox="0 0 1000 560"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <!-- Zona Marea Neagră (partea dreaptă / est) -->
+                <polygon points="790,0 1000,0 1000,560 755,560" fill="rgba(241, 42, 255, 0.10)" />
+                <line x1="790" y1="0" x2="755" y2="560" stroke="#f12aff" stroke-width="3" />
+                <path d="M835 70 Q855 130 830 190 T830 310 T820 440" fill="none" stroke="#56ff50" stroke-width="2" stroke-opacity="0.45" />
+                <path d="M895 40 Q915 110 890 180 T890 320 T880 470" fill="none" stroke="#f12aff" stroke-width="2" stroke-opacity="0.45" />
+                <text x="875" y="280" fill="#f12aff" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="16" letter-spacing="3" transform="rotate(90 875 280)" text-anchor="middle">
+                  MAREA NEAGRĂ • ȚĂRM
+                </text>
+
+                <!-- Perimetrul Festivalului -->
+                <rect x="45" y="38" width="690" height="484" fill="rgba(18, 13, 26, 0.55)" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="8 6" />
+
+                <!-- Alei principale de circulație -->
+                <polyline points="160,90 500,145 340,255 645,355 520,475" fill="none" stroke="rgba(86, 255, 80, 0.35)" stroke-width="6" />
+                <line x1="160" y1="90" x2="160" y2="455" stroke="rgba(255, 255, 255, 0.16)" stroke-width="4" />
+
+                <!-- Reper vizual: Main Stage -->
+                <rect x="75" y="395" width="175" height="90" fill="rgba(241, 42, 255, 0.14)" stroke="#f12aff" stroke-width="2" />
+                <text x="162" y="436" fill="#f7f4fb" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="14" text-anchor="middle">MAIN STAGE</text>
+                <text x="162" y="456" fill="#c2b6d1" font-family="Space Grotesk, sans-serif" font-size="11" text-anchor="middle">Scena Principală</text>
+
+                <!-- Reper vizual: Intrarea Nord -->
+                <rect x="85" y="56" width="150" height="44" fill="rgba(86, 255, 80, 0.12)" stroke="#56ff50" stroke-width="2" />
+                <text x="160" y="83" fill="#56ff50" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="12" text-anchor="middle">INTRAREA NORD</text>
+              </svg>
+
+              <!-- PIN 1: INFO POINT -->
+              <button
+                type="button"
+                class="map-pin pin-info"
+                style="left: 50%; top: 26%;"
+                data-map-point="info-nord"
+              >
+                <span class="map-pin-tag">
+                  <span>INFO POINT</span>
+                  <span>● LIVE</span>
+                </span>
+                <span class="map-pin-title">INFO NORD</span>
+                <span class="map-pin-sub">Brățări, Prim Ajutor &amp; Info</span>
+              </button>
+
+              <!-- PIN 2: RESTAURANT 1 -->
+              <button
+                type="button"
+                class="map-pin"
+                style="left: 34%; top: 46%;"
+                data-map-point="rest-burger"
+              >
+                <span class="map-pin-tag">
+                  <span>RESTAURANT #1</span>
+                  <span>~8 MIN</span>
+                </span>
+                <span class="map-pin-title">BURGER LAB</span>
+                <span class="map-pin-sub">Click &amp; Collect • Food Court</span>
+              </button>
+
+              <!-- PIN 3: RESTAURANT 2 -->
+              <button
+                type="button"
+                class="map-pin"
+                style="left: 63%; top: 64%;"
+                data-map-point="rest-taco"
+              >
+                <span class="map-pin-tag">
+                  <span>RESTAURANT #2</span>
+                  <span>~6 MIN</span>
+                </span>
+                <span class="map-pin-title">TACO WAVE</span>
+                <span class="map-pin-sub">Click &amp; Collect • Zona Plajă</span>
+              </button>
+            </div>
+
+            <!-- Bară rapidă de selecție / legendă -->
+            <div class="map-legend-bar">
+              <span class="map-legend-hint">SELECTEAZĂ UN PUNCT DE PE HARTĂ SAU DIN LISTĂ:</span>
+              <div class="map-legend-buttons">
+                <button type="button" class="legend-chip" data-map-point="rest-burger">
+                  🍔 BURGER LAB (Meniu)
+                </button>
+                <button type="button" class="legend-chip" data-map-point="rest-taco">
+                  🌮 TACO WAVE (Meniu)
+                </button>
+                <button type="button" class="legend-chip chip-info" data-map-point="info-nord">
+                  ℹ️ INFO POINT NORD
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-strip">
+          <span>PAGINĂ DEDICATĂ HARTĂ • BEACH, PLEASE!</span>
+          <button type="button" class="btn btn-secondary" data-route="home" data-jump="sec-acasa">
+            ← ÎNAPOI LA PAGINA PRINCIPALĂ
+          </button>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- =========================================================================
+       POP-UP MODAL PENTRU MENIU RESTAURANT (CLICK & COLLECT) & INFO POINT
+       ========================================================================= -->
+  <div
+    id="map-modal-backdrop"
+    class="map-modal-backdrop hidden-view"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="map-modal-title"
+  >
+    <div id="map-modal-dialog" class="map-modal-dialog">
+      <div class="map-modal-header">
+        <div>
+          <div id="map-modal-kicker" class="map-modal-kicker">CLICK &amp; COLLECT</div>
+          <h3 id="map-modal-title" class="map-modal-title">TITLU PUNCT</h3>
+          <p id="map-modal-subtitle" class="map-modal-subtitle">Detalii locație</p>
+        </div>
+        <button type="button" id="map-modal-close" class="modal-close-btn" aria-label="Închide fereastra">
+          ✕ ÎNCHIDE
+        </button>
+      </div>
+      <div id="map-modal-body" class="map-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       BOTTOM BAR TELEFON & TABLETĂ (< 1024px) — 5 BUTOANE INCLUSIV HARTĂ
+       Ascuns complet pe laptop și desktop (>= 1024px)
+       ========================================================================= -->
+  <nav class="bottom-bar" aria-label="Navigare rapidă mobil și tabletă">
+    <button type="button" class="bottom-nav-btn active" data-route="home" data-jump="sec-acasa">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3V10.5z" />
+      </svg>
+      <span>Acasă</span>
+    </button>
+
+    <button type="button" class="bottom-nav-btn" data-route="home" data-jump="sec-program">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="17" />
+        <path d="M8 2v4M16 2v4M3 10h18" />
+      </svg>
+      <span>Program</span>
+    </button>
+
+    <button type="button" class="bottom-nav-btn" data-route="home" data-jump="sec-ghid">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5M12 17h.01" />
+      </svg>
+      <span>Ghid</span>
+    </button>
+
+    <button type="button" class="bottom-nav-btn" data-route="home" data-jump="sec-zone">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+        <circle cx="12" cy="11" r="2" />
+      </svg>
+      <span>Zone</span>
+    </button>
+
+    <button type="button" class="bottom-nav-btn" data-route="map">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+        <line x1="8" y1="2" x2="8" y2="18" />
+        <line x1="16" y1="6" x2="16" y2="22" />
+      </svg>
+      <span>Hartă</span>
+    </button>
+  </nav>
+
+  <!-- =========================================================================
+       SCRIPT MODULAR (Fundal Canvas Apus & Sun Grid, Navigație, Program & Ghid)
+       ========================================================================= -->
+  <script>
+    /**
+     * BackgroundScene
+     * Randează pe `#bg-canvas` un apus Vaporwave/Outrun la malul Mării Negre:
+     * - cer nocturn-violet spre orizont;
+     * - soare cu gradient (#d4ff50 -> #ff5ce1 -> #f12aff) și dungi orizontale;
+     * - reflexii animate pe apă și silueta digului din Costinești;
+     * - 3D perspective Sun Grid verde neon / fuchsia cu paralaxă la scroll.
+     */
+    class BackgroundScene {
+      constructor(canvasId) {
+        this.canvas = document.getElementById(canvasId);
+        this.ctx = this.canvas ? this.canvas.getContext("2d") : null;
+        this.time = 0;
+        this.scrollOffset = 0;
+        this.width = 0;
+        this.height = 0;
+        this.resize = this.resize.bind(this);
+        this.render = this.render.bind(this);
+      }
+
+      init() {
+        if (!this.canvas || !this.ctx) return;
+        this.resize();
+        window.addEventListener("resize", this.resize, { passive: true });
+        window.addEventListener(
+          "scroll",
+          () => {
+            this.scrollOffset = window.scrollY || document.documentElement.scrollTop || 0;
+          },
+          { passive: true }
+        );
+        requestAnimationFrame(this.render);
+      }
+
+      resize() {
+        if (!this.canvas || !this.ctx) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = Math.floor(this.width * dpr);
+        this.canvas.height = Math.floor(this.height * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      drawSky(horizonY) {
+        const { ctx, width } = this;
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        skyGrad.addColorStop(0, "#07050a");
+        skyGrad.addColorStop(0.55, "#150824");
+        skyGrad.addColorStop(1, "#2c0d42");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, horizonY);
+      }
+
+      drawSunset(centerX, horizonY) {
+        const { ctx, width, height } = this;
+        const isMobile = width < 768;
+        const radius = isMobile
+          ? Math.min(width * 0.36, 155)
+          : Math.min(width * 0.18, height * 0.29, 230);
+        const sunY = horizonY - radius * 0.34;
+
+        // Halou luminos în jurul soarelui
+        const halo = ctx.createRadialGradient(centerX, sunY, radius * 0.25, centerX, sunY, radius * 1.9);
+        halo.addColorStop(0, "rgba(241, 42, 255, 0.45)");
+        halo.addColorStop(0.5, "rgba(255, 92, 225, 0.16)");
+        halo.addColorStop(1, "rgba(7, 5, 10, 0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(centerX, sunY, radius * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Discul solar cu gradient și dungi specifice apusului Outrun
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(centerX, sunY, radius, 0, Math.PI * 2);
+        ctx.clip();
+
+        const sunGrad = ctx.createLinearGradient(0, sunY - radius, 0, sunY + radius);
+        sunGrad.addColorStop(0, "#d4ff50");
+        sunGrad.addColorStop(0.5, "#ff5ce1");
+        sunGrad.addColorStop(1, "#f12aff");
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(centerX - radius, sunY - radius, radius * 2, radius * 2);
+
+        ctx.fillStyle = "#2c0d42";
+        const stripes = 6;
+        for (let i = 0; i < stripes; i++) {
+          const ratio = i / stripes;
+          const stripeY = sunY + radius * (0.06 + ratio * 0.86);
+          const stripeH = 2 + i * 2.3;
+          ctx.fillRect(centerX - radius, stripeY, radius * 2, stripeH);
+        }
+        ctx.restore();
+      }
+
+      drawSeaAndSunGrid(centerX, horizonY) {
+        const { ctx, width, height, time } = this;
+        const seaH = height - horizonY;
+
+        // Baza mării întunecate
+        const seaGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+        seaGrad.addColorStop(0, "#120720");
+        seaGrad.addColorStop(1, "#07050a");
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(0, horizonY, width, seaH);
+
+        // Reflexii sclipitoare ale apusului pe valuri
+        const reflWidth = Math.min(width * 0.34, 300);
+        for (let i = 0; i < 20; i++) {
+          const t = i / 20;
+          const y = horizonY + 4 + t * seaH * 0.85;
+          const sway = Math.sin(time * 2.1 + i * 0.85) * (8 + t * 24);
+          const w = reflWidth * (1 - t * 0.72);
+          ctx.fillStyle = i % 2 === 0 ? "#ff5ce1" : "#d4ff50";
+          ctx.globalAlpha = 0.25 * (1 - t * 0.65);
+          ctx.fillRect(centerX - w / 2 + sway, y, w, 2 + t * 2.2);
+        }
+        ctx.globalAlpha = 1;
+
+        // Silueta subtilă a digului din Costinești la orizont
+        ctx.fillStyle = "rgba(7, 5, 10, 0.88)";
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(width * 0.24, horizonY);
+        ctx.lineTo(width * 0.31, horizonY - 7);
+        ctx.lineTo(width * 0.35, horizonY - 7);
+        ctx.lineTo(width * 0.38, horizonY);
+        ctx.lineTo(width, horizonY);
+        ctx.lineTo(width, horizonY + 4);
+        ctx.lineTo(0, horizonY + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Linia orizontului iluminată fuchsia
+        ctx.strokeStyle = "#f12aff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(width, horizonY);
+        ctx.stroke();
+
+        // 3D Perspective Sun Grid pe suprafața mării
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, horizonY, width, seaH);
+        ctx.clip();
+
+        // Raze longitudinale (convergente spre punctul de fugă)
+        const numCols = 22;
+        const spread = width * 1.5;
+        for (let i = -numCols; i <= numCols; i++) {
+          const ratio = i / numCols;
+          const topX = centerX + ratio * (width * 0.16);
+          const bottomX = centerX + ratio * spread;
+          ctx.strokeStyle = i % 4 === 0 ? "rgba(241, 42, 255, 0.45)" : "rgba(86, 255, 80, 0.38)";
+          ctx.lineWidth = i % 4 === 0 ? 1.4 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(topX, horizonY);
+          ctx.lineTo(bottomX, height);
+          ctx.stroke();
+        }
+
+        // Linii orizontale în perspectivă animată spre privitor
+        const numRows = 14;
+        const speed = (time * 0.32) % 1;
+        for (let r = 0; r < numRows; r++) {
+          const progress = (r + speed) / numRows;
+          const eased = Math.pow(progress, 2.25);
+          const y = horizonY + eased * seaH;
+          ctx.strokeStyle = "rgba(86, 255, 80, 0.42)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      render() {
+        this.time += 0.016;
+        const { ctx, width, height, scrollOffset } = this;
+        ctx.clearRect(0, 0, width, height);
+
+        const horizonY = Math.round(height * 0.56);
+        const parallaxX = Math.max(-width * 0.12, Math.min(width * 0.12, -scrollOffset * 0.035));
+        const sidebarOffset = width >= 1024 ? 130 : 0;
+        const centerX = width * 0.5 + sidebarOffset + parallaxX;
+
+        this.drawSky(horizonY);
+        this.drawSunset(centerX, horizonY);
+        this.drawSeaAndSunGrid(centerX, horizonY);
+
+        requestAnimationFrame(this.render);
+      }
+    }
+
+    const FESTIVAL_DATA = {
+      highlights: [
+        { time: "17:30", text: "Deschiderea porților și warm-up pe nisip" },
+        { time: "20:45", text: "Apusul pe scena principală, chiar lângă mare" },
+        { time: "00:30", text: "Show-urile cap de afiș și artificii pe plajă" }
+      ],
+      schedule: [
+        {
+          time: "17:30",
+          title: "Deschiderea Porților & Warm-Up",
+          place: "Intrarea Nord",
+          category: "beach",
+          desc: "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip."
+        },
+        {
+          time: "19:15",
+          title: "Session pe Nisip",
+          place: "Beach Stage",
+          category: "beach",
+          desc: "Atmosferă relaxată de după-amiază cu picioarele în nisip și băuturi reci."
+        },
+        {
+          time: "20:45",
+          title: "Apus la Malul Mării",
+          place: "Main Stage",
+          category: "main",
+          desc: "Cel mai fotografiat moment al serii: muzică live chiar când soarele coboară peste mare."
+        },
+        {
+          time: "23:00",
+          title: "Headliner Show",
+          place: "Main Stage",
+          category: "main",
+          desc: "Momentul principal al nopții, cu scenografie completă, lasere și mii de oameni în fața scenei."
+        },
+        {
+          time: "01:45",
+          title: "Afterparty până la Răsărit",
+          place: "Zona Plajă",
+          category: "night",
+          desc: "Continuăm petrecerea aproape de valuri până apare prima rază de soare."
+        }
+      ],
+      zones: [
+        {
+          code: "ZONA 01",
+          tag: "ENERGIE MAXIMĂ",
+          name: "Scena Principală",
+          desc: "Locul unde au loc concertele mari ale serii și show-urile de lumini.",
+          items: [
+            "Scena principală cu ecrane LED gigant și efecte pirotehnice",
+            "Baruri centrale cu servire rapidă (apă, răcoritoare, băuturi)",
+            "Punct de prim ajutor și echipaj medical lângă culoarul lateral",
+            "Zonă de sunet optimizat și punct de întâlnire semnalizat"
+          ]
+        },
+        {
+          code: "ZONA 02",
+          tag: "PE NISIP",
+          name: "Zona de Plajă",
+          desc: "Hamace, beanbag-uri și muzică la câțiva pași de valurile mării.",
+          items: [
+            "Beach Stage cu seturi DJ chill și atmosferă de apus la malul mării",
+            "Hamace, beanbag-uri și zone de relaxare direct pe nisip",
+            "Beach bar-uri cu cocktailuri de vară și puncte de hidratare",
+            "Instalații luminoase neon și zone foto chiar lângă apă"
+          ]
+        },
+        {
+          code: "ZONA 03",
+          tag: "PAUZĂ & GUSTĂRI",
+          name: "Food & Chill",
+          desc: "Zeci de food truck-uri, hidratare rapidă și mese la umbră.",
+          items: [
+            "Peste 30 de food truck-uri (burgeri, pizza, street food & opțiuni vegane)",
+            "Puncte Top-Up pentru încărcarea brățării cu cardul sau numerar",
+            "Mese la umbră, zone de odihnă și stații de încărcare telefon",
+            "Grupuri sanitare suplimentare și cișmele cu apă potabilă"
+          ]
+        },
+        {
+          code: "ZONA 04",
+          tag: "PANORAMĂ",
+          name: "VIP Deck",
+          desc: "Platformă ridicată cu vedere directă spre scenă și spre apus.",
+          items: [
+            "Platformă supraînălțată cu vizibilitate panoramică spre Main Stage",
+            "Acces rapid prin culoar dedicat la intrarea în perimetru",
+            "Baruri private VIP cu meniu extins și timp redus de așteptare",
+            "Zonă lounge cu canapele și grupuri sanitare dedicate"
+          ]
+        }
+      ],
+      guideAnswers: {
+        intrare:
+          "Intrarea principală este în zona de Nord din Costinești, la 5 minute de mers pe jos de gară. Ai culoare separate pentru General Access și VIP.",
+        bratara:
+          "Îți poți încărca brățara direct din aplicația oficială sau la punctele Top-Up semnalizate din interior, cu cardul ori numerar.",
+        plaja:
+          "Da! Accesul spre zona de plajă este deschis pe tot parcursul serii, iar pe nisip găsești zone de relaxare și baruri.",
+        transport:
+          "După ora 01:00 circulă constant microbuze și trenuri suplimentare pe ruta Costinești – Eforie – Constanța și spre Mangalia."
+      },
+      defaultGuideAnswer:
+        "Punctul Info de lângă intrarea principală este deschis non-stop pe durata serii pentru orice întrebare legată de obiecte pierdute sau acces.",
+      mapPoints: {
+        "rest-burger": {
+          id: "rest-burger",
+          type: "restaurant",
+          name: "BURGER LAB",
+          zoneId: "food-chill",
+          zoneName: "Zona Mâncare & Baruri",
+          crowdDensity: 68,
+          location: "Food Court Nord • Stand A2",
+          pickupWindow: "Ghișeul Fast-Track A2",
+          prepMinutes: 8,
+          menu: [
+            {
+              id: "bl-1",
+              name: "Festival Double Smash",
+              desc: "2x vită Black Angus, cheddar maturat, sos secret Lab, chiflă brioche",
+              price: 44
+            },
+            {
+              id: "bl-2",
+              name: "Crispy Chicken Neon",
+              desc: "Piept de pui crocant, coleslaw lime, jalapeno, sos sriracha mayo",
+              price: 39
+            },
+            {
+              id: "bl-3",
+              name: "Loaded Parmesan Fries",
+              desc: "Cartofi prăjiți crocanți, parmezan ras, usturoi copt și pătrunjel",
+              price: 22
+            },
+            {
+              id: "bl-4",
+              name: "Limonadă Mentă & Lime (500ml)",
+              desc: "Proaspătă, rece, cu gheață pisată",
+              price: 18
+            }
+          ]
+        },
+        "rest-taco": {
+          id: "rest-taco",
+          type: "restaurant",
+          name: "TACO WAVE",
+          zoneId: "beach-zone",
+          zoneName: "Zona de Plajă (Nisip)",
+          crowdDensity: 54,
+          location: "Zona Plajă • Stand B4",
+          pickupWindow: "Ghișeul Beach Express B4",
+          prepMinutes: 6,
+          menu: [
+            {
+              id: "tw-1",
+              name: "Trio Birria Beef Tacos",
+              desc: "3 tortilla de porumb, vită gătită lent, coriandru, ceapă roșie, consommé",
+              price: 42
+            },
+            {
+              id: "tw-2",
+              name: "Baja Shrimp Tacos (2 buc)",
+              desc: "Creveți tempura, varză roșie crocantă, pico de gallo, cremă avocado",
+              price: 40
+            },
+            {
+              id: "tw-3",
+              name: "Sunset Nachos Grande",
+              desc: "Tortilla chips, sos cheddar cald, guacamole proaspăt, salsa pico",
+              price: 29
+            },
+            {
+              id: "tw-4",
+              name: "Agua Fresca Pepene Roșu",
+              desc: "Băutură răcoritoare naturală de vară (450ml)",
+              price: 17
+            }
+          ]
+        },
+        "info-nord": {
+          id: "info-nord",
+          type: "infopoint",
+          name: "INFO POINT NORD",
+          location: "Aleea Centrală • Lângă Intrarea Nord",
+          sections: [
+            {
+              title: "Top-Up & Suport Brățară",
+              text: "Încărcare rapidă cu cardul sau numerar și verificare sold. Program non-stop pe durata festivalului."
+            },
+            {
+              title: "Obiecte Pierdute (Lost & Found)",
+              text: "Predare și revendicare telefoane, acte, chei sau portofele găsite în perimetru."
+            },
+            {
+              title: "Prim Ajutor & Siguranță",
+              text: "Punctul medical SMURD se află la 30m spre Intrarea Nord, semnalizat cu cruce verde iluminată."
+            },
+            {
+              title: "Transport & Plecare Noaptea",
+              text: "Informații actualizate despre trenurile suplimentare spre Constanța/Mangalia și stația de microbuze."
+            }
+          ]
+        }
+      }
+    };
+
+    /**
+     * FestivalMapController
+     * Gestionează interacțiunea cu harta simulată (2 restaurante + 1 Info Point),
+     * fereastra pop-up pentru meniu și fluxul de comunicare Click & Collect.
+     */
+
+    /**
+     * OrganizerSyncBridge
+     * Sincronizează datele și densitățile din site-ul organizatorilor către site-ul public:
+     * 1) BroadcastChannel ("beach_please_organizer_sync") pentru actualizare instantanee între tab-uri;
+     * 2) localStorage ("beach_please_live_sync_v1") la încărcare sau eveniment 'storage';
+     * 3) Polling opțional pe /api/festival-state dacă există un backend activ.
+     */
+    class OrganizerSyncBridge {
+      constructor(appController, mapController) {
+        this.appController = appController;
+        this.mapController = mapController;
+        this.channelName = "beach_please_organizer_sync";
+        this.storageKey = "beach_please_live_sync_v1";
+        this.channel = null;
+      }
+
+      init() {
+        this.applyStoredState();
+
+        if ("BroadcastChannel" in window) {
+          this.channel = new BroadcastChannel(this.channelName);
+          this.channel.addEventListener("message", (event) => {
+            this.applyPayload(event.data);
+          });
+        }
+
+        window.addEventListener("storage", (event) => {
+          if (event.key === this.storageKey && event.newValue) {
+            try {
+              this.applyPayload(JSON.parse(event.newValue));
+            } catch (_) {}
+          }
+        });
+
+        // Expune metodă globală directă pentru apel din codul organizatorilor
+        window.applyOrganizerFestivalUpdate = (payload) => this.applyPayload(payload);
+
+        // Polling opțional (fără erori vizibile dacă endpoint-ul lipsește)
+        this.pollBackend();
+        setInterval(() => this.pollBackend(), 10000);
+      }
+
+      applyStoredState() {
+        try {
+          const raw = localStorage.getItem(this.storageKey);
+          if (raw) {
+            this.applyPayload(JSON.parse(raw));
+          }
+        } catch (_) {}
+      }
+
+      applyPayload(payload) {
+        if (!payload || typeof payload !== "object") return;
+
+        // 1. Densități / aglomerație pe zone (din heatmap-ul organizatorilor)
+        const densities = payload.zoneDensities || payload.heatmap || payload.densities;
+        if (densities && typeof densities === "object" && this.mapController) {
+          Object.keys(densities).forEach((zId) => {
+            if (typeof densities[zId] === "number") {
+              this.mapController.zoneDensities[zId] = Math.max(
+                0,
+                Math.min(100, Math.round(densities[zId]))
+              );
+            }
+          });
+        }
+
+        // 2. Actualizare program, întrebări ghid sau zone dacă sunt trimise din panou
+        if (this.appController && this.appController.data) {
+          if (Array.isArray(payload.schedule)) {
+            this.appController.data.schedule = payload.schedule;
+            this.appController.renderSchedule();
+          }
+          if (payload.guideAnswers && typeof payload.guideAnswers === "object") {
+            this.appController.data.guideAnswers = {
+              ...this.appController.data.guideAnswers,
+              ...payload.guideAnswers
+            };
+          }
+          if (Array.isArray(payload.zones)) {
+            this.appController.data.zones = payload.zones;
+            this.appController.renderZones();
+          }
+        }
+      }
+
+      async pollBackend() {
+        try {
+          const res = await fetch("/api/festival-state", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          this.applyPayload(data);
+        } catch (_) {
+          // Ignoră dacă nu rulează un server cu /api/festival-state
+        }
+      }
+    }
+
+    class FestivalMapController {
+      constructor(mapPoints) {
+        this.mapPoints = mapPoints || {};
+        this.carts = {}; // { restaurantId: { itemId: qty } }
+        this.orders = []; // Istoric comenzi Click & Collect active
+        // Densități live sincronizabile cu modulul aglomerare / Crowd Control
+        this.zoneDensities = {
+          "food-chill": 68,
+          "beach-zone": 54,
+          "main-stage": 92,
+          "intrare-nord": 38,
+          "vip-deck": 44
+        };
+
+        this.backdrop = document.getElementById("map-modal-backdrop");
+        this.dialog = document.getElementById("map-modal-dialog");
+        this.kickerEl = document.getElementById("map-modal-kicker");
+        this.titleEl = document.getElementById("map-modal-title");
+        this.subtitleEl = document.getElementById("map-modal-subtitle");
+        this.bodyEl = document.getElementById("map-modal-body");
+        this.closeBtn = document.getElementById("map-modal-close");
+        this.activeOrdersBtn = document.getElementById("btn-active-orders");
+        this.activeOrdersCount = document.getElementById("active-orders-count");
+        this.fastestBannerEl = document.getElementById("fastest-route-banner");
+      }
+
+      init() {
+        document.querySelectorAll("[data-map-point]").forEach((trigger) => {
+          trigger.addEventListener("click", () => {
+            const pointId = trigger.getAttribute("data-map-point");
+            if (pointId) this.openPoint(pointId);
+          });
+        });
+
+        if (this.closeBtn) {
+          this.closeBtn.addEventListener("click", () => this.closeModal());
+        }
+
+        if (this.backdrop) {
+          this.backdrop.addEventListener("click", (e) => {
+            if (e.target === this.backdrop) this.closeModal();
+          });
+        }
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && this.backdrop && !this.backdrop.classList.contains("hidden-view")) {
+            this.closeModal();
+          }
+        });
+
+        if (this.activeOrdersBtn) {
+          this.activeOrdersBtn.addEventListener("click", () => {
+            this.openOrdersOverviewModal();
+          });
+        }
+
+        // Expune hook pentru actualizarea live din modulul aglomerare / AI Crowd Control
+        window.syncUserHeatmapDensities = (updatesMap) => {
+          if (!updatesMap || typeof updatesMap !== "object") return;
+          Object.keys(updatesMap).forEach((zId) => {
+            if (typeof updatesMap[zId] === "number") {
+              this.zoneDensities[zId] = Math.max(0, Math.min(100, Math.round(updatesMap[zId])));
+            }
+          });
+        };
+      }
+
+      getRestaurantDensity(restaurant) {
+        if (restaurant.zoneId && typeof this.zoneDensities[restaurant.zoneId] === "number") {
+          return this.zoneDensities[restaurant.zoneId];
+        }
+        return typeof restaurant.crowdDensity === "number" ? restaurant.crowdDensity : 50;
+      }
+
+      getFastestRestaurant() {
+        const restaurants = Object.values(this.mapPoints).filter((p) => p.type === "restaurant");
+        if (restaurants.length === 0) return null;
+        return restaurants.reduce((best, curr) => {
+          const bestScore = this.getRestaurantDensity(best) * 10 + best.prepMinutes;
+          const currScore = this.getRestaurantDensity(curr) * 10 + curr.prepMinutes;
+          return currScore < bestScore ? curr : best;
+        });
+      }
+
+      highlightFastestRestaurantOnMap(sourceRestaurant) {
+        const fastest = this.getFastestRestaurant();
+        if (!fastest) return;
+
+        // Închide pop-up-ul curent și evidențiază pin-ul cel mai liber pe hartă
+        this.closeModal();
+
+        document.querySelectorAll(".map-pin").forEach((pin) => {
+          pin.classList.remove("pin-fastest");
+        });
+
+        const targetPin = document.querySelector(`.map-pin[data-map-point="${fastest.id}"]`);
+        if (targetPin) {
+          targetPin.classList.add("pin-fastest");
+          targetPin.focus();
+        }
+
+        const fastDensity = this.getRestaurantDensity(fastest);
+        const isSame = sourceRestaurant && sourceRestaurant.id === fastest.id;
+        const msg = isSame
+          ? `<strong>AGLOMERAȚIE LIVE:</strong> Ești deja la cea mai liberă locație! <strong>${fastest.name}</strong> (${fastest.zoneName} • aglomerație ${fastDensity}%, ~${fastest.prepMinutes} min).`
+          : `<strong>AGLOMERAȚIE LIVE • COADĂ MAI MICĂ:</strong> Mergi la <strong>${fastest.name}</strong> (${fastest.zoneName} • aglomerație ${fastDensity}% față de ${this.getRestaurantDensity(sourceRestaurant)}% aici).`;
+
+        if (this.fastestBannerEl) {
+          this.fastestBannerEl.innerHTML = `
+            <span>${msg}</span>
+            <button type="button" class="btn btn-primary" style="padding: 0.45rem 0.85rem; font-size: 0.78rem;" data-open-fastest="${fastest.id}">
+              DESCHIDE MENIUL ${fastest.name} →
+            </button>
+          `;
+          this.fastestBannerEl.classList.remove("hidden-view");
+
+          const openBtn = this.fastestBannerEl.querySelector("[data-open-fastest]");
+          if (openBtn) {
+            openBtn.addEventListener("click", () => {
+              this.openPoint(fastest.id);
+            });
+          }
+        }
+      }
+
+      openPoint(pointId) {
+        const point = this.mapPoints[pointId];
+        if (!point || !this.backdrop) return;
+
+        if (point.type === "infopoint") {
+          this.renderInfoPointModal(point);
+        } else {
+          this.renderRestaurantModal(point);
+        }
+
+        this.backdrop.classList.remove("hidden-view");
+      }
+
+      closeModal() {
+        if (this.backdrop) {
+          this.backdrop.classList.add("hidden-view");
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         1. Pop-up Info Point
+         ---------------------------------------------------------------------- */
+      renderInfoPointModal(infoPoint) {
+        this.dialog.classList.add("modal-info-theme");
+        this.kickerEl.innerHTML = `<span class="status-dot"></span><span>PUNCT INFORMARE • ASISTENȚĂ FESTIVAL</span>`;
+        this.titleEl.textContent = infoPoint.name;
+        this.subtitleEl.textContent = infoPoint.location;
+
+        const cardsHtml = infoPoint.sections
+          .map(
+            (sec) => `
+            <div class="info-point-item">
+              <h4>${sec.title}</h4>
+              <p>${sec.text}</p>
+            </div>
+          `
+          )
+          .join("");
+
+        this.bodyEl.innerHTML = `
+          <div class="info-point-grid">${cardsHtml}</div>
+          <button type="button" class="btn btn-secondary btn-full" id="info-ack-btn">
+            AM ÎNȚELES • ÎNAPOI LA HARTĂ
+          </button>
+        `;
+
+        const ackBtn = document.getElementById("info-ack-btn");
+        if (ackBtn) {
+          ackBtn.addEventListener("click", () => this.closeModal());
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         2. Pop-up Meniu Restaurant + Sistem Click & Collect
+         ---------------------------------------------------------------------- */
+      renderRestaurantModal(restaurant, justPlacedOrder = null) {
+        this.dialog.classList.remove("modal-info-theme");
+        this.kickerEl.innerHTML = `<span class="status-dot"></span><span>CLICK &amp; COLLECT • TIMP ESTIMAT ~${restaurant.prepMinutes} MIN</span>`;
+        this.titleEl.textContent = restaurant.name;
+        this.subtitleEl.textContent = `${restaurant.location} • Terminal bucătărie ONLINE`;
+
+        if (!this.carts[restaurant.id]) {
+          this.carts[restaurant.id] = {};
+        }
+        const cart = this.carts[restaurant.id];
+
+        let totalLei = 0;
+        let totalItems = 0;
+
+        const menuHtml = restaurant.menu
+          .map((item) => {
+            const qty = cart[item.id] || 0;
+            totalLei += qty * item.price;
+            totalItems += qty;
+
+            return `
+              <div class="menu-item-row ${qty > 0 ? "has-qty" : ""}">
+                <div class="menu-item-info">
+                  <span class="menu-item-name">${item.name}</span>
+                  <span class="menu-item-desc">${item.desc}</span>
+                  <span class="menu-item-price">${item.price} LEI</span>
+                </div>
+                <div class="qty-stepper" aria-label="Cantitate ${item.name}">
+                  <button type="button" class="qty-btn" data-qty-action="dec" data-item-id="${item.id}" aria-label="Scade ${item.name}">−</button>
+                  <span class="qty-value">${qty}</span>
+                  <button type="button" class="qty-btn" data-qty-action="inc" data-item-id="${item.id}" aria-label="Adaugă ${item.name}">+</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        const activeOrderBlock = justPlacedOrder
+          ? this.buildOrderCommunicationHtml(justPlacedOrder)
+          : "";
+
+        const currentDensity = this.getRestaurantDensity(restaurant);
+        const fastestRestaurant = this.getFastestRestaurant();
+        const fastestDensity = fastestRestaurant ? this.getRestaurantDensity(fastestRestaurant) : currentDensity;
+        const fastHint =
+          fastestRestaurant && fastestRestaurant.id === restaurant.id
+            ? `Aglomerație zonă: <strong>${currentDensity}%</strong> (cea mai mică coadă acum)`
+            : `Aglomerație zonă: <strong>${currentDensity}%</strong> (la ${fastestRestaurant.name} e <strong>${fastestDensity}%</strong>)`;
+
+        this.bodyEl.innerHTML = `
+          <div class="fast-food-bar">
+            <span class="fast-food-meta">AGLOMERAȚIE LIVE • ${fastHint}</span>
+            <button type="button" id="btn-fast-food-route" class="btn btn-secondary" style="padding: 0.5rem 0.9rem; font-size: 0.78rem;">
+              ⚡ VREAU MÂNCARE REPEDE
+            </button>
+          </div>
+
+          ${activeOrderBlock}
+
+          <div class="menu-items-list">
+            ${menuHtml}
+          </div>
+
+          <div class="cc-checkout-box">
+            <div class="cc-input-row">
+              <div class="cc-field">
+                <label for="cc-pickup-id">COD BRĂȚARĂ / NUME RIDICARE</label>
+                <input type="text" id="cc-pickup-id" value="BRĂȚARĂ #BP-408" maxlength="32" />
+              </div>
+              <div class="cc-field">
+                <label for="cc-order-note">MENȚIUNI BUCĂTĂRIE (OPȚIONAL)</label>
+                <input type="text" id="cc-order-note" placeholder="Ex: fără ceapă, tacâmuri..." maxlength="60" />
+              </div>
+            </div>
+
+            <div class="cc-summary-bar">
+              <div>
+                <div class="cc-total-label">TOTAL CLICK &amp; COLLECT (${totalItems} produse)</div>
+                <div class="cc-total-amount">${totalLei} LEI</div>
+              </div>
+              <button
+                type="button"
+                id="btn-send-cc-order"
+                class="btn btn-primary"
+                ${totalItems === 0 ? "disabled" : ""}
+              >
+                TRANSMITE COMANDA →
+              </button>
+            </div>
+          </div>
+        `;
+
+        // Conectare butoane + / -
+        this.bodyEl.querySelectorAll("[data-qty-action]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const itemId = btn.getAttribute("data-item-id");
+            const action = btn.getAttribute("data-qty-action");
+            const current = cart[itemId] || 0;
+            if (action === "inc") {
+              cart[itemId] = current + 1;
+            } else if (action === "dec" && current > 0) {
+              cart[itemId] = current - 1;
+            }
+            this.renderRestaurantModal(restaurant, justPlacedOrder);
+          });
+        });
+
+        // Buton "Vreau mâncare repede" bazat pe aglomerare
+        const fastFoodBtn = document.getElementById("btn-fast-food-route");
+        if (fastFoodBtn) {
+          fastFoodBtn.addEventListener("click", () => {
+            this.highlightFastestRestaurantOnMap(restaurant);
+          });
+        }
+
+        // Transmitere comandă către restaurant
+        const sendBtn = document.getElementById("btn-send-cc-order");
+        if (sendBtn) {
+          sendBtn.addEventListener("click", () => {
+            const pickupInput = document.getElementById("cc-pickup-id");
+            const noteInput = document.getElementById("cc-order-note");
+            const pickupName = (pickupInput && pickupInput.value.trim()) || "BRĂȚARĂ #BP-408";
+            const note = (noteInput && noteInput.value.trim()) || "";
+            this.transmitOrderToRestaurant(restaurant, pickupName, note);
+          });
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         3. Comunicare simulată în timp real cu terminalul restaurantului
+         ---------------------------------------------------------------------- */
+      transmitOrderToRestaurant(restaurant, pickupName, note) {
+        const cart = this.carts[restaurant.id] || {};
+        const orderedItems = restaurant.menu
+          .filter((item) => (cart[item.id] || 0) > 0)
+          .map((item) => ({
+            name: item.name,
+            qty: cart[item.id],
+            subtotal: cart[item.id] * item.price
+          }));
+
+        if (orderedItems.length === 0) return;
+
+        const total = orderedItems.reduce((acc, it) => acc + it.subtotal, 0);
+        const orderCode = `BP-${Math.floor(100 + Math.random() * 900)}`;
+        const nowStr = this.getTimestamp();
+
+        const order = {
+          id: orderCode,
+          restaurantId: restaurant.id,
+          restaurantName: restaurant.name,
+          pickupWindow: restaurant.pickupWindow,
+          prepMinutes: restaurant.prepMinutes,
+          pickupName,
+          note,
+          items: orderedItems,
+          total,
+          statusText: "SE TRANSMITE CĂTRE RESTAURANT...",
+          isReady: false,
+          logs: [
+            {
+              time: nowStr,
+              msg: `Comanda #${orderCode} (${orderedItems.map((i) => `${i.qty}x ${i.name}`).join(", ")}) a fost trimisă către ${restaurant.name}.`
+            }
+          ]
+        };
+
+        this.orders.unshift(order);
+        this.carts[restaurant.id] = {};
+        this.updateOrdersCounter();
+        this.renderRestaurantModal(restaurant, order);
+
+        // Pas 1: Confirmare recepție de la terminalul POS al restaurantului
+        setTimeout(() => {
+          order.statusText = "CONFIRMATĂ DE RESTAURANT";
+          order.logs.push({
+            time: this.getTimestamp(),
+            msg: `${restaurant.name} [POS]: Comandă recepționată pentru ${pickupName}! Timp estimat: ~${restaurant.prepMinutes} min.`
+          });
+          this.refreshOrderUiIfVisible(restaurant, order);
+        }, 750);
+
+        // Pas 2: Intră în preparare
+        setTimeout(() => {
+          order.statusText = "ÎN PREPARARE LA BUCĂTĂRIE";
+          order.logs.push({
+            time: this.getTimestamp(),
+            msg: `${restaurant.name} [BUCĂTĂRIE]: Produsele tale au intrat în preparare.${note ? ` (Notă: "${note}")` : ""}`
+          });
+          this.refreshOrderUiIfVisible(restaurant, order);
+        }, 2800);
+
+        // Pas 3: Gata de ridicare Click & Collect
+        setTimeout(() => {
+          order.statusText = "GATA DE RIDICARE!";
+          order.isReady = true;
+          order.logs.push({
+            time: this.getTimestamp(),
+            msg: `${restaurant.name} [CLICK & COLLECT]: Comanda #${order.id} este GATA! Ridicare imediată la ${restaurant.pickupWindow}.`
+          });
+          this.refreshOrderUiIfVisible(restaurant, order);
+        }, 6500);
+      }
+
+      refreshOrderUiIfVisible(restaurant, order) {
+        if (!this.backdrop || this.backdrop.classList.contains("hidden-view")) return;
+        const statusCard = document.getElementById(`order-card-${order.id}`);
+        if (statusCard) {
+          statusCard.outerHTML = this.buildOrderCommunicationHtml(order);
+        }
+      }
+
+      buildOrderCommunicationHtml(order) {
+        const logsHtml = order.logs
+          .map(
+            (l) => `
+            <div class="comm-log-entry">
+              <span class="comm-log-time">[${l.time}]</span>
+              <span>${l.msg}</span>
+            </div>
+          `
+          )
+          .join("");
+
+        return `
+          <div id="order-card-${order.id}" class="order-status-card" role="status" aria-live="polite">
+            <div class="order-status-top">
+              <span class="order-code-badge">COMANDĂ #${order.id} • ${order.restaurantName}</span>
+              <span class="order-state-pill ${order.isReady ? "ready" : ""}">${order.statusText}</span>
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text-muted);">
+              Ridicare: <strong style="color: var(--text-main);">${order.pickupWindow}</strong> • Titular: <strong style="color: var(--text-main);">${order.pickupName}</strong> • Total: <strong style="color: var(--accent-secondary);">${order.total} LEI</strong>
+            </div>
+            <div class="restaurant-comm-log">
+              <div class="comm-log-title">COMUNICARE LIVE CU RESTAURANTUL:</div>
+              ${logsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      openOrdersOverviewModal() {
+        if (!this.backdrop) return;
+        this.dialog.classList.remove("modal-info-theme");
+        this.kickerEl.innerHTML = `<span class="status-dot"></span><span>STATUS COMENZI ACTIVE</span>`;
+        this.titleEl.textContent = "COMENZILE MELE CLICK & COLLECT";
+        this.subtitleEl.textContent = "Comunicare în timp real cu restaurantele din festival";
+
+        if (this.orders.length === 0) {
+          this.bodyEl.innerHTML = `<p style="margin:0; color: var(--text-muted);">Nu ai nicio comandă activă momentan.</p>`;
+        } else {
+          this.bodyEl.innerHTML = this.orders
+            .map((order) => this.buildOrderCommunicationHtml(order))
+            .join("");
+        }
+
+        this.backdrop.classList.remove("hidden-view");
+      }
+
+      updateOrdersCounter() {
+        if (this.activeOrdersBtn && this.activeOrdersCount) {
+          this.activeOrdersCount.textContent = String(this.orders.length);
+          this.activeOrdersBtn.classList.toggle("hidden-view", this.orders.length === 0);
+        }
+      }
+
+      getTimestamp() {
+        const now = new Date();
+        return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+      }
+    }
+
+    /**
+     * AppController
+     * Gestionează funcționalitățile principale ale aplicației:
+     * - Reperele zilei și tabelul filtrabil al programului
+     * - Ghidul rapid (întrebări rapide + căutare după cuvinte-cheie)
+     * - Cadranele de tip Accordion pentru zonele festivalului
+     * - Navigația adaptivă (Acasă vs. Hartă), ScrollSpy și ceasul local
+     */
+    class AppController {
+      constructor(data) {
+        this.data = data;
+        this.activeFilter = "all";
+        this.currentRoute = "home";
+      }
+
+      init() {
+        this.renderHighlights();
+        this.bindScheduleFilters();
+        this.renderSchedule();
+        this.bindGuide();
+        this.renderZones();
+        this.bindNavigation();
+        this.bindScrollSpy();
+        this.startClock();
+      }
+
+      renderHighlights() {
+        const list = document.getElementById("highlights-list");
+        if (!list) return;
+
+        list.innerHTML = this.data.highlights
+          .map(
+            (item) => `
+            <li>
+              <strong class="text-secondary">${item.time}</strong> — ${item.text}
+            </li>
+          `
+          )
+          .join("");
+      }
+
+      bindScheduleFilters() {
+        const buttons = document.querySelectorAll(".filter-btn");
+        buttons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            buttons.forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            this.activeFilter = btn.getAttribute("data-filter") || "all";
+            this.renderSchedule();
+          });
+        });
+      }
+
+      renderSchedule() {
+        const tbody = document.getElementById("schedule-tbody");
+        if (!tbody) return;
+
+        const filtered =
+          this.activeFilter === "all"
+            ? this.data.schedule
+            : this.data.schedule.filter((item) => item.category === this.activeFilter);
+
+        tbody.innerHTML = "";
+
+        filtered.forEach((item, idx) => {
+          const tr = document.createElement("tr");
+          if (idx === 0) tr.classList.add("selected-row");
+
+          tr.innerHTML = `
+            <td><strong class="text-secondary">${item.time}</strong></td>
+            <td>${item.title}</td>
+            <td>${item.place}</td>
+          `;
+
+          tr.addEventListener("click", () => {
+            tbody.querySelectorAll("tr").forEach((row) => row.classList.remove("selected-row"));
+            tr.classList.add("selected-row");
+            this.updateDetail(item);
+          });
+
+          tbody.appendChild(tr);
+        });
+
+        if (filtered.length > 0) {
+          this.updateDetail(filtered[0]);
+        }
+      }
+
+      updateDetail(item) {
+        const timeEl = document.getElementById("detail-time");
+        const titleEl = document.getElementById("detail-title");
+        const descEl = document.getElementById("detail-desc");
+
+        if (timeEl) timeEl.textContent = item.time;
+        if (titleEl) titleEl.textContent = item.title;
+        if (descEl) descEl.textContent = item.desc;
+      }
+
+      bindGuide() {
+        const output = document.getElementById("guide-output");
+        const form = document.getElementById("guide-form");
+        const input = document.getElementById("guide-input");
+        const pills = Array.from(document.querySelectorAll("#quick-questions .pill-btn"));
+
+        const showAnswer = (text) => {
+          if (output) output.textContent = text;
+        };
+
+        pills.forEach((pill) => {
+          pill.addEventListener("click", () => {
+            pills.forEach((p) => p.classList.remove("active"));
+            pill.classList.add("active");
+
+            const key = pill.getAttribute("data-q");
+            if (key && this.data.guideAnswers[key]) {
+              showAnswer(this.data.guideAnswers[key]);
+            }
+          });
+        });
+
+        if (form && input) {
+          form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const q = input.value.trim().toLowerCase();
+            if (!q) return;
+
+            pills.forEach((p) => p.classList.remove("active"));
+
+            if (q.includes("intrare") || q.includes("acces") || q.includes("bilet")) {
+              showAnswer(this.data.guideAnswers.intrare);
+            } else if (q.includes("bratar") || q.includes("bani") || q.includes("plata") || q.includes("top")) {
+              showAnswer(this.data.guideAnswers.bratara);
+            } else if (q.includes("plaj") || q.includes("mare") || q.includes("nisip")) {
+              showAnswer(this.data.guideAnswers.plaja);
+            } else if (q.includes("tren") || q.includes("bus") || q.includes("transport") || q.includes("parcare")) {
+              showAnswer(this.data.guideAnswers.transport);
+            } else {
+              showAnswer(this.data.defaultGuideAnswer);
+            }
+
+            input.value = "";
+          });
+        }
+      }
+
+      renderZones() {
+        const grid = document.getElementById("zones-grid");
+        if (!grid) return;
+
+        grid.innerHTML = this.data.zones
+          .map((zone, idx) => {
+            const panelId = `zone-panel-${idx}`;
+            const itemsHtml = (zone.items || [])
+              .map(
+                (facility) => `
+                <li>
+                  <span class="zone-item-bullet" aria-hidden="true"></span>
+                  <span>${facility}</span>
+                </li>
+              `
+              )
+              .join("");
+
+            return `
+              <article class="card zone-card">
+                <button
+                  type="button"
+                  class="zone-accordion-trigger"
+                  aria-expanded="false"
+                  aria-controls="${panelId}"
+                >
+                  <div class="zone-meta">
+                    <span>${zone.code}</span>
+                    <span>${zone.tag}</span>
+                  </div>
+                  <div class="zone-header-row">
+                    <h3>${zone.name}</h3>
+                    <span class="zone-accordion-icon" aria-hidden="true">+</span>
+                  </div>
+                  <p class="zone-summary">${zone.desc}</p>
+                </button>
+
+                <div id="${panelId}" class="zone-accordion-panel">
+                  <div class="zone-accordion-inner">
+                    <div class="zone-accordion-content">
+                      <div class="zone-list-title">CE GĂSEȘTI AICI:</div>
+                      <ul class="zone-items-list">
+                        ${itemsHtml}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join("");
+
+        grid.querySelectorAll(".zone-accordion-trigger").forEach((trigger) => {
+          trigger.addEventListener("click", () => {
+            const card = trigger.closest(".zone-card");
+            const icon = trigger.querySelector(".zone-accordion-icon");
+            if (!card) return;
+
+            const isOpen = card.classList.toggle("is-open");
+            trigger.setAttribute("aria-expanded", String(isOpen));
+            if (icon) {
+              icon.textContent = isOpen ? "−" : "+";
+            }
+          });
+        });
+      }
+
+      bindNavigation() {
+        document.querySelectorAll("[data-route]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const route = btn.getAttribute("data-route") || "home";
+            const jumpTarget = btn.getAttribute("data-jump");
+            this.switchRoute(route, jumpTarget);
+          });
+        });
+      }
+
+      switchRoute(route, jumpTarget = null) {
+        const homeView = document.getElementById("view-home");
+        const mapView = document.getElementById("view-map");
+        if (!homeView || !mapView) return;
+
+        this.currentRoute = route;
+
+        if (route === "map") {
+          homeView.classList.add("hidden-view");
+          mapView.classList.remove("hidden-view");
+          this.updateActiveNav("map", null);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          mapView.classList.add("hidden-view");
+          homeView.classList.remove("hidden-view");
+
+          const targetId = jumpTarget || "sec-acasa";
+          this.updateActiveNav("home", targetId);
+
+          const targetEl = document.getElementById(targetId);
+          if (targetEl) {
+            requestAnimationFrame(() => {
+              targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+          }
+        }
+      }
+
+      updateActiveNav(route, sectionId) {
+        document.querySelectorAll(".sidebar-nav .nav-link, .bottom-bar .bottom-nav-btn").forEach((el) => {
+          const elRoute = el.getAttribute("data-route");
+          const elJump = el.getAttribute("data-jump");
+
+          if (route === "map") {
+            el.classList.toggle("active", elRoute === "map");
+          } else {
+            el.classList.toggle("active", elRoute === "home" && elJump === sectionId);
+          }
+        });
+      }
+
+      bindScrollSpy() {
+        const sections = Array.from(document.querySelectorAll(".page-section[data-section]"));
+        if (sections.length === 0) return;
+
+        const onScroll = () => {
+          if (this.currentRoute !== "home") return;
+          const triggerY = window.innerHeight * 0.35;
+          let currentId = sections[0].id;
+
+          for (const section of sections) {
+            const rect = section.getBoundingClientRect();
+            if (rect.top <= triggerY) {
+              currentId = section.id;
+            }
+          }
+
+          this.updateActiveNav("home", currentId);
+        };
+
+        window.addEventListener("scroll", onScroll, { passive: true });
+        window.addEventListener("resize", onScroll, { passive: true });
+      }
+
+      startClock() {
+        const sidebarClock = document.getElementById("sidebar-clock");
+        const mobileClock = document.getElementById("mobile-clock");
+
+        const update = () => {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, "0");
+          const mm = String(now.getMinutes()).padStart(2, "0");
+          const formatted = `${hh}:${mm}`;
+
+          if (sidebarClock) sidebarClock.textContent = formatted;
+          if (mobileClock) mobileClock.textContent = formatted;
+        };
+
+        update();
+        setInterval(update, 15000);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const bgScene = new BackgroundScene("bg-canvas");
+      bgScene.init();
+
+      const app = new AppController(FESTIVAL_DATA);
+      app.init();
+
+      const festivalMap = new FestivalMapController(FESTIVAL_DATA.mapPoints);
+      festivalMap.init();
+
+      const syncBridge = new OrganizerSyncBridge(app, festivalMap);
+      syncBridge.init();
+    });
+  </script>
+</body>
+</html>
