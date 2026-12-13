@@ -19,7 +19,7 @@ function trackColor(track: FciTrack) {
   return "rgba(148, 163, 184, 0.8)";
 }
 
-export default function MachineVisionPanel() {
+export default function MachineVisionPanel({ hidden = false }: { hidden?: boolean }) {
   const { cameras, telemetry, connection, error, setError, refresh } = useFciTelemetry({ withTracks: true });
   const [selectedId, setSelectedId] = useState("");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -65,8 +65,10 @@ export default function MachineVisionPanel() {
   /** Draws the live source plus FCI boxes and the numbered calibration landmarks. */
   const paintFeed = useCallback(() => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
+    // Skip drawing while the panel is hidden on another tab (capture continues).
+    if (!canvas || canvas.offsetParent === null) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
     if (canvas.width !== FRAME_W) canvas.width = FRAME_W;
     if (canvas.height !== FRAME_H) canvas.height = FRAME_H;
     const video = videoRef.current;
@@ -463,7 +465,12 @@ export default function MachineVisionPanel() {
   }
 
   return (
-    <section className="feature-panel" aria-label="Machine Vision Festival Crowd Intelligence">
+    <section
+      className="feature-panel"
+      aria-label="Machine Vision Festival Crowd Intelligence"
+      aria-hidden={hidden}
+      style={hidden ? { display: "none" } : undefined}
+    >
       <header className="feature-heading">
         <p className="feature-kicker">SIGURANȚĂ / MACHINE VISION</p>
         <h2>FESTIVAL CROWD INTELLIGENCE</h2>

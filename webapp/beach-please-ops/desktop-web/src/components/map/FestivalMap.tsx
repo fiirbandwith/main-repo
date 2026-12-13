@@ -280,12 +280,15 @@ function addStudioLayers(map: MapLibreMap) {
 export default function FestivalMap({
   machineVision,
   onMapPointPick,
-  baseMap = "street"
+  baseMap = "street",
+  showPeoplePoints = true
 }: {
   machineVision?: FciMapOverlay;
   onMapPointPick?: (point: MapPoint) => void;
   /** "official": the official PNG festival map with only the Machine Vision overlays, as in the FCI UI. */
   baseMap?: FestivalBaseMap;
+  /** false: only the density heatmap, without a dot per detected person. */
+  showPeoplePoints?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -351,7 +354,10 @@ export default function FestivalMap({
             button.title = "Toată harta în cadru";
             button.setAttribute("aria-label", "Toată harta în cadru");
             button.textContent = "⤢";
-            button.addEventListener("click", () => map.fitBounds(projectBounds, { padding: 12 }));
+            button.addEventListener("click", () => {
+              userMoved = false;
+              map.fitBounds(projectBounds, { padding: 12 });
+            });
             group.append(button);
             return group;
           },
@@ -359,6 +365,25 @@ export default function FestivalMap({
         }, "top-right");
       }
       map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }));
+      // Official map: keep the whole map framed when the panel is resized or a
+      // hidden tab is shown again, until the user pans/zooms it themselves.
+      let userMoved = false;
+      let resizeObserver: ResizeObserver | null = null;
+      if (official) {
+        map.on("movestart", (event) => {
+          if ((event as { originalEvent?: Event }).originalEvent) userMoved = true;
+        });
+        let lastSize = "";
+        resizeObserver = new ResizeObserver(() => {
+          const size = `${container.clientWidth}x${container.clientHeight}`;
+          if (size === lastSize || !container.clientWidth || !container.clientHeight) return;
+          lastSize = size;
+          map.resize();
+          if (!userMoved) map.fitBounds(projectBounds, { padding: 12, animate: false });
+        });
+        resizeObserver.observe(container);
+      }
+
       map.on("click", (event) => {
         const pick = mapPointPickRef.current;
         if (!pick) return;
@@ -384,7 +409,7 @@ export default function FestivalMap({
             "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(56,189,248,0)", 0.25, "#38bdf8", 0.5, "#34d399", 0.75, "#fbbf24", 1, "#f43f5e"]
           }
         });
-        map.addLayer({
+        if (showPeoplePoints) map.addLayer({
           id: "fci-person-points",
           type: "circle",
           source: "fci-people",
@@ -542,6 +567,7 @@ export default function FestivalMap({
       });
 
       cleanup = () => {
+        resizeObserver?.disconnect();
         mapRef.current = null;
         map.remove();
       };
@@ -551,7 +577,7 @@ export default function FestivalMap({
       disposed = true;
       cleanup?.();
     };
-  }, [baseMap]);
+  }, [baseMap, showPeoplePoints]);
 
   useEffect(() => {
     // isStyleLoaded() is false while background tiles load (e.g. after a pan),

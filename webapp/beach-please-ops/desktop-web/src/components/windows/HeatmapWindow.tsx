@@ -70,7 +70,7 @@ export function HeatmapWindow({
             className="map-canvas-frame heatmap-live-map"
             aria-label="Harta 2D a festivalului cu heatmap-ul machine vision"
           >
-            <FestivalMap baseMap="official" machineVision={machineVision} />
+            <FestivalMap baseMap="official" showPeoplePoints={false} machineVision={machineVision} />
           </div>
 
           <div className="heatmap-legend">
@@ -80,7 +80,7 @@ export function HeatmapWindow({
                 ? ` · ${telemetry.total_people_in_bounds} persoane detectate · max ${telemetry.max_density_sqm.toFixed(2)} pers/m²`
                 : ""}
             </span>
-            <span>Punctele și heatmap-ul vin din camerele FCI. Densitățile pe zone sunt în lista alăturată.</span>
+            <span>Heatmap-ul vine din camerele FCI. Densitățile pe zone sunt în lista alăturată.</span>
           </div>
         </div>
 
