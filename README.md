@@ -74,6 +74,15 @@ The script is at [`scripts/Start-WebApp.ps1`](scripts/Start-WebApp.ps1). It disc
 
 The local LLM uses `C:\AI_Portable\engine\llama-server.exe` with `C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf` by default; set `LLM_MODEL_PATH` if the model is elsewhere. If either asset is missing, the script warns and continues starting the other services, but lyric translations will be unavailable until a compatible LLM is running at `http://localhost:8080`. This is llama.cpp's `llama-server`, not Ollama. The script starts already-installed services; it does not install dependencies or launch the mobile app. Follow the setup steps above first. You can also use `-WhatIf` to check the detected repository and planned service windows without starting them.
 
+On macOS, use the Bash launcher after installing the same project dependencies:
+
+```bash
+chmod +x ./scripts/Start-WebApp.sh
+./scripts/Start-WebApp.sh
+```
+
+It starts services directly in the background, without relying on Terminal.app. Logs are written to `$TMPDIR/start-webapp-logs/`. Services whose Python virtual environments are missing are reported while the remaining services are still started.
+
 To start services manually instead, open five PowerShell terminals and leave each command running:
 
 ```powershell
