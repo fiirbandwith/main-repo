@@ -21,8 +21,9 @@ When mounting the Stage Live Lyrics component:
 - Send `"ping"` text frames as a heartbeat; the server replies `"pong"`.
 
 ## Lyric Segment Fields
-- `lyrics_source`: `lrc` (real synced lyrics, on time) or `asr` (speech-to-text; arrives up to
-  about 10s plus processing after it was sung).
+- `lyrics_source`: `lrc` (real synced lyrics, on time) or `asr` (speech-to-text; for uploaded
+  files it is processed ahead and arrives near its sung timestamp, or as soon as it is ready if
+  the GPU falls behind).
 - `translation_source`: `llm`, `argos` or `none`. With `none`, `translations.en` / `ro` may be empty:
   show `raw_transcript`.
 - `detected_language`: ISO 639-1 code, or `und` when unknown.
@@ -46,6 +47,8 @@ queue state; each item includes a stable `id`, `status` (`queued`, `playing`,
 or `completed`), zero-based `position` and a safe `audio_url`. Completed entries and their
 audio remain available until explicitly removed. An interrupted `playing`
 entry is restored to `queued` after a service restart and must be started again.
+Use `POST /api/v1/booth/queue/{item_id}/restart` to immediately replay a
+completed item when the stage is idle.
 
 **Security warning:** these queue upload and control routes have no
 authentication. They are trusted-network-only and must not be exposed publicly.
@@ -57,6 +60,7 @@ authentication. They are trusted-network-only and must not be exposed publicly.
 | PATCH | `/api/v1/booth/queue/order` | JSON `{"stage_id":"main-stage","item_ids":["…"]}` | Reorder all queued IDs for that stage |
 | DELETE | `/api/v1/booth/queue/{item_id}?stage_id=` | — | Remove entry and its stored audio |
 | POST | `/api/v1/booth/queue/start` | JSON `{"stage_id":"…","item_id":"…","playback_speed":1.0}` | Start first queued item, or promote the optional queued item |
+| POST | `/api/v1/booth/queue/{item_id}/restart` | JSON `{"stage_id":"…","playback_speed":1.0}` | Immediately replay a completed item when the stage is idle |
 | POST | `/api/v1/booth/queue/stop` | JSON `{"stage_id":"…"}` | Stop and leave current item queued/replayable |
 | POST | `/api/v1/booth/queue/skip` | JSON `{"stage_id":"…"}` | Complete current item and start the next |
 | GET | `/api/v1/booth/queue/{item_id}/audio` | — | Stream stored audio by queue ID (not by path) |
@@ -67,7 +71,10 @@ audio_url, created_at}`. The order request's `item_ids` contains these `id`
 values and must include each currently queued item exactly once;
 playing/completed entries are retained in their existing slots. Start speed is limited to 0.25–4.0.
 Queue data defaults to `backend/data/music_queue`; set `MUSIC_QUEUE_DIR` to
-override it. The audio URL is relative to the service origin.
+override it. The folder contains `queue.json` metadata and uploaded audio files
+named by item ID. Completed statuses persist across service restarts; only an
+interrupted `playing` status is recovered as `queued`. The audio URL is relative
+to the service origin.
 
 ## 6. Instrumental States
 When `stage_status` has `payload.state === "instrumental"`:

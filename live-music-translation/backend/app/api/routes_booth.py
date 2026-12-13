@@ -50,6 +50,11 @@ class QueueStartRequest(BaseModel):
     playback_speed: float = 1.0
 
 
+class QueueRestartRequest(BaseModel):
+    stage_id: str = "main-stage"
+    playback_speed: float = 1.0
+
+
 class QueueStageRequest(BaseModel):
     stage_id: str = "main-stage"
 
@@ -211,6 +216,15 @@ async def remove_queue_item(item_id: str, stage_id: str = Query("main-stage")) -
 async def start_queue(req: QueueStartRequest) -> dict:
     try:
         item = await music_queue.start(req.stage_id, req.item_id, req.playback_speed)
+    except (ValueError, QueueNotFound, QueueConflict) as exc:
+        raise _queue_http_error(exc) from exc
+    return {"status": "playing", "stage_id": req.stage_id, "item": _queue_item_response(item)}
+
+
+@router.post("/queue/{item_id}/restart", response_model=MusicQueueStartResponse)
+async def restart_queue_item(item_id: str, req: QueueRestartRequest) -> dict:
+    try:
+        item = await music_queue.restart(req.stage_id, item_id, req.playback_speed)
     except (ValueError, QueueNotFound, QueueConflict) as exc:
         raise _queue_http_error(exc) from exc
     return {"status": "playing", "stage_id": req.stage_id, "item": _queue_item_response(item)}

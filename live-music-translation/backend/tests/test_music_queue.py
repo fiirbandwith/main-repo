@@ -69,6 +69,53 @@ class MusicQueueTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "250 MiB"):
                 await queue.enqueue("main", "large.wav", self.wav_data)
 
+    async def test_restarts_a_completed_item_and_rejects_non_completed_items(self) -> None:
+        queue = queue_module.MusicQueue(self.directory)
+        completed = await queue.enqueue("main", "completed.wav", self.wav_data)
+        queued = await queue.enqueue("main", "queued.wav", self.wav_data)
+        blocked = await queue.enqueue("main", "blocked.wav", self.wav_data)
+        for item in queue._items:
+            if item["item_id"] in {completed["item_id"], blocked["item_id"]}:
+                item["status"] = "completed"
+        queue._persist()
+
+        class FakeBoothManager:
+            def __init__(self):
+                self.active = False
+                self.started = []
+
+            def get_stage(self, stage_id):
+                return SimpleNamespace(is_playing=self.active)
+
+            async def start_stage(self, stage_id, audio, sample_rate, filename, speed,
+                                  file_bytes, on_complete=None):
+                self.active = True
+                self.started.append(filename)
+
+        fake_booth = FakeBoothManager()
+        with (
+            patch.object(queue_module, "booth_manager", fake_booth),
+            patch.object(
+                queue_module,
+                "decode_audio_file",
+                return_value=(np.zeros((1, 100), dtype=np.float32), 44_100),
+            ),
+        ):
+            restarted = await queue.restart("main", completed["item_id"])
+            self.assertEqual(restarted["status"], "playing")
+            self.assertEqual(fake_booth.started, ["completed.wav"])
+            with self.assertRaisesRegex(queue_module.QueueConflict, "Only completed"):
+                await queue.restart("main", queued["item_id"])
+            with self.assertRaisesRegex(queue_module.QueueConflict, "already playing"):
+                await queue.restart("main", blocked["item_id"])
+
+        statuses = {
+            item["item_id"]: item["status"] for item in await queue.list_items("main")
+        }
+        self.assertEqual(statuses[completed["item_id"]], "playing")
+        self.assertEqual(statuses[queued["item_id"]], "queued")
+        self.assertEqual(statuses[blocked["item_id"]], "completed")
+
     async def test_stop_skip_and_natural_completion_lifecycle(self) -> None:
         queue = queue_module.MusicQueue(self.directory)
         one = await queue.enqueue("main", "one.wav", self.wav_data)

@@ -39,6 +39,15 @@
 - [x] Unit tests for the new logic (`backend/tests/test_pipeline.py`).
 - [x] Update `ARCHITECTURE_AND_PLAN.md`, `AGENTS.md`, `openapi.json`; drop the duplicate root plan.
 
+## Addendum (2026-12): ASR latency
+- [x] Look-ahead ASR pipeline: windows are processed up to `PROCESS_AHEAD_SEC` ahead of the
+      playhead and lines are emitted on their timestamps (was ~10–15 s late).
+- [x] One batch LLM translation per ASR window; missing lines retried concurrently.
+- [x] Bounded identification wait (`ID_WAIT_SEC`): unmatched songs start the ASR path after 3 s
+      instead of stalling up to ~30 s; a late synced-lyrics match before the first ASR line
+      switches to LRC from the current playhead.
+- See [`docs/plan.md`](../../docs/plan.md) for the full plan.
+
 ## End-to-end check (ASUS PC)
 Run `backend\start_all.bat`, open http://localhost:8090 and try a well-known English song, a
 non-English song and a remix/unknown track.

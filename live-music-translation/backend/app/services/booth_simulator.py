@@ -2,13 +2,18 @@
 
 Simulates a live DJ booth feed from an uploaded .wav/.mp3 file. Audio is
 decoded fully into memory, then a playhead advances at `playback_speed`
-(1.0x = real time). The track is identified first, then either:
+(1.0x = real time). Playback waits at most ID_WAIT_SEC for the track to be
+identified, then either:
 
   * synced lyrics found (LRCLIB): each line is sent when the playhead reaches it
   * otherwise: a producer task walks CHUNK_SEC windows through UVR vocal
     separation -> resample 16k mono -> faster-whisper (VAD) ahead of the
     playhead (bounded by PROCESS_AHEAD_SEC), and a playhead-paced consumer
     emits each processed line at its timestamp instead of after it was heard
+
+If identification finishes after ID_WAIT_SEC with synced lyrics and no
+transcribed line has been emitted yet, the stage switches to synced lyrics
+from the current playhead; otherwise the ASR path continues uninterrupted.
 
 Both paths translate to EN/RO and broadcast over WebSocket.
 """
@@ -31,6 +36,7 @@ from scipy.signal import resample_poly
 
 from app.config import (
     CHUNK_SEC,
+    ID_WAIT_SEC,
     MAX_RECENT_SEGMENTS,
     PROCESS_AHEAD_SEC,
     SAMPLE_RATE,
@@ -108,6 +114,10 @@ class BoothStage:
         # the playhead-paced consumer; produced in time order, consumed in order.
         self._pending: deque = deque()
         self._producer_done = asyncio.Event()
+        # Set when synced lyrics arrive; wakes the ASR consumer so a late match
+        # can take over before the first transcribed line is emitted.
+        self._lrc_ready = asyncio.Event()
+        self._asr_line_emitted = False
 
         self.audio: Optional[np.ndarray] = None
         self.sr = SAMPLE_RATE
@@ -179,8 +189,11 @@ class BoothStage:
         self._stop_event = asyncio.Event()
         self._pending.clear()
         self._producer_done = asyncio.Event()
+        self._lrc_ready = asyncio.Event()
+        self._asr_line_emitted = False
 
-        # Song identification runs once; _run waits for it to pick the lyrics source.
+        # Song identification runs once; _run waits up to ID_WAIT_SEC for it to
+        # pick the lyrics source, and a late synced-lyrics match can still switch.
         self._id_task = asyncio.create_task(self._identify(), name=f"id-{self.stage_id}")
         self._task = asyncio.create_task(self._run(), name=f"booth-{self.stage_id}")
 
@@ -221,6 +234,7 @@ class BoothStage:
                 if looks_english(" ".join(ln["text"] for ln in self._lrc)):
                     self._lrc_language = "en"
                 self._batch_task = asyncio.create_task(self._translate_song())
+                self._lrc_ready.set()
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -247,15 +261,41 @@ class BoothStage:
         )
         await self._broadcast(self.stage_id, event.model_dump())
 
-    async def _wait_until(self, position_sec: float) -> bool:
-        """Sleep until the playhead reaches position_sec. False if stopped."""
+    def _playhead(self) -> float:
+        """Current playhead position in seconds of audio."""
+        return (time.monotonic() - self._wall_start) * self.playback_speed
+
+    async def _wait_until(
+        self, position_sec: float, wake: Optional[asyncio.Event] = None
+    ) -> bool:
+        """Sleep until the playhead reaches position_sec. False if stopped.
+
+        If `wake` is given, the wait also ends early when that event is set.
+        """
         delay = self._wall_start + position_sec / self.playback_speed - time.monotonic()
         if delay > 0:
-            try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=delay)
-            except asyncio.TimeoutError:
-                pass
+            if wake is None:
+                try:
+                    await asyncio.wait_for(self._stop_event.wait(), timeout=delay)
+                except asyncio.TimeoutError:
+                    pass
+            else:
+                waiters = [
+                    asyncio.ensure_future(self._stop_event.wait()),
+                    asyncio.ensure_future(wake.wait()),
+                ]
+                try:
+                    await asyncio.wait(
+                        waiters, timeout=delay, return_when=asyncio.FIRST_COMPLETED
+                    )
+                finally:
+                    for waiter in waiters:
+                        waiter.cancel()
         return not self._stop_event.is_set()
+
+    def _should_switch_to_lrc(self) -> bool:
+        """A late synced-lyrics match takes over only before any ASR line was shown."""
+        return bool(self._lrc) and not self._asr_line_emitted
 
     async def _run(self) -> None:
         """Paced loop over the decoded mix."""
@@ -269,11 +309,17 @@ class BoothStage:
         await self._status("playing", f"Now streaming {self.filename}")
         try:
             if self._id_task:
-                await self._id_task
+                # Bounded wait: unmatched songs must not stall playback while
+                # Shazam retries. Identification keeps running in the background.
+                await asyncio.wait({self._id_task}, timeout=ID_WAIT_SEC)
             if self._lrc:
                 await self._play_synced()
-            else:
-                await self._play_transcribed()
+            elif await self._play_transcribed():
+                log.info(
+                    "[%s] late synced-lyrics match; switching from ASR at %.1fs",
+                    self.stage_id, self._playhead(),
+                )
+                await self._play_synced(from_sec=self._playhead())
             completed_naturally = await self._wait_until(total)
         except asyncio.CancelledError:
             raise
@@ -289,8 +335,15 @@ class BoothStage:
                         self._on_complete(), name=f"queue-complete-{self.stage_id}"
                     )
 
-    async def _play_synced(self) -> None:
+    async def _play_synced(self, from_sec: float = 0.0) -> None:
+        """Send each synced line when the playhead reaches it.
+
+        Lines that already ended before `from_sec` are skipped (used when a late
+        match takes over mid-song, so stale lines are not burst out at once).
+        """
         for index, ln in enumerate(self._lrc):
+            if ln["end"] <= from_sec:
+                continue
             if not await self._wait_until(ln["start"]):
                 return
             if not ln["text"]:
@@ -309,8 +362,9 @@ class BoothStage:
                 ln["start"], ln["end"], ln["text"], self._lrc_language, translation, "lrc", t0
             )
 
-    async def _play_transcribed(self) -> None:
-        """Look-ahead producer/consumer split.
+    async def _play_transcribed(self) -> bool:
+        """Look-ahead producer/consumer split. True if a late synced-lyrics
+        match should take over (no ASR line was emitted yet).
 
         The producer walks windows from t=0 as fast as UVR+Whisper allow but
         never more than PROCESS_AHEAD_SEC ahead of the playhead; the consumer
@@ -325,7 +379,7 @@ class BoothStage:
             self._produce_windows(), name=f"asr-producer-{self.stage_id}"
         )
         try:
-            await self._consume_transcribed()
+            return await self._consume_transcribed()
         finally:
             producer, self._producer_task = self._producer_task, None
             if producer is not None and not producer.done():
@@ -351,13 +405,25 @@ class BoothStage:
         finally:
             self._producer_done.set()
 
-    async def _consume_transcribed(self) -> None:
-        """Emit processed lines when the playhead reaches their timestamps."""
+    async def _consume_transcribed(self) -> bool:
+        """Emit processed lines when the playhead reaches their timestamps.
+
+        Returns True as soon as late synced lyrics should take over (only
+        possible before the first ASR line), False when done or stopped.
+        """
         while not self._stop_event.is_set():
+            if self._should_switch_to_lrc():
+                return True
             if self._pending:
-                item = self._pending.popleft()
-                if not await self._wait_until(item["at"]):
-                    return
+                item = self._pending[0]
+                # Until a line is shown, wake early if synced lyrics arrive.
+                wake = None if self._asr_line_emitted else self._lrc_ready
+                if not await self._wait_until(item["at"], wake=wake):
+                    return False
+                # _lrc_ready only ends the wait early when a switch is due.
+                if self._should_switch_to_lrc():
+                    return True
+                self._pending.popleft()
                 if item["kind"] == "instrumental":
                     await self._emit_instrumental()
                 else:
@@ -370,11 +436,13 @@ class BoothStage:
                         "asr",
                         latency_ms=item["latency_ms"],
                     )
+                    self._asr_line_emitted = True
             elif self._producer_done.is_set():
-                return
+                return False
             else:
                 # GPU behind real time: wait for the next processed window.
                 await asyncio.sleep(EMIT_POLL_SEC)
+        return False
 
     # ------------------------------------------------------------------
     async def _process_window(

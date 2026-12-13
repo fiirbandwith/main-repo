@@ -42,21 +42,35 @@ To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-t
        │
        ▼
 [TrackIdentifier]  shazamio (0s, then 30s) -> ID3 tags -> filename
-       │           emits `track_detected`
+       │           emits `track_detected`; playback waits at most ID_WAIT_SEC (3s)
+       │           for it, identification keeps running in the background
        ▼
 [LyricsProvider]   LRCLIB synced lyrics, duration within 5s
        │
        ├── found ──► send each line when the playhead reaches it
        │             (whole song translated ahead, 15 lines per LLM call)
        │
-       └── not found ──► 10s window / 2s overlap, processed once it has played
+       └── not found / not yet ──► 10s window / 2s overlap, look-ahead producer
+                         processes windows up to PROCESS_AHEAD_SEC (20s) ahead of the playhead:
                          UVR vocals -> resample 16k mono -> faster-whisper (any language)
                          hallucination filter + overlap dedup
+                         -> one batch LLM translation per window (missing lines retried concurrently)
+                         consumer emits each line when the playhead reaches its timestamp
+                         late synced-lyrics match before the first ASR line -> switch to LRC
+                         from the current playhead (lines that already ended are skipped)
        ▼
 [Translator]       llama-server -> EN + RO; Argos (English sources only) as fallback
        ▼
 [WebSocket Hub]    ws://localhost:8090/ws/v1/live-lyrics?stage_id=main-stage
 ```
+
+Latency knobs (`backend/app/config.py`, env-overridable):
+
+| Variable | Default | Effect |
+| :--- | :--- | :--- |
+| `ID_WAIT_SEC` | `3.0` | Longest playback waits for Shazam/LRCLIB before starting the ASR path. |
+| `PROCESS_AHEAD_SEC` | `20.0` | How far ahead of the playhead UVR + Whisper may run. Lower it on slower GPUs; if the GPU falls behind, lines are emitted as soon as they are ready. |
+| `CHUNK_SEC` | `10.0` | ASR window length (`STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC`). |
 
 ---
 
@@ -122,6 +136,7 @@ metadata and never accepts a caller-supplied filesystem path.
 | `PATCH` | `/api/v1/booth/queue/order` | JSON `{"stage_id":"main-stage","item_ids":["<id>","<id>"]}` (IDs from item `id`) |
 | `DELETE` | `/api/v1/booth/queue/{item_id}?stage_id=<id>` | No body |
 | `POST` | `/api/v1/booth/queue/start` | JSON `{"stage_id":"main-stage","item_id":"<optional id>","playback_speed":1.0}` |
+| `POST` | `/api/v1/booth/queue/{item_id}/restart` | JSON `{"stage_id":"main-stage","playback_speed":1.0}`; immediately restarts a completed item if the stage is idle |
 | `POST` | `/api/v1/booth/queue/stop` | JSON `{"stage_id":"main-stage"}` |
 | `POST` | `/api/v1/booth/queue/skip` | JSON `{"stage_id":"main-stage"}` |
 | `GET` | `/api/v1/booth/queue/{item_id}/audio` | No body; streams stored MP3/WAV |
@@ -134,8 +149,11 @@ Only one item may play per stage. Natural completion marks it completed and
 starts the next queued item. Stop leaves it queued; skip marks it completed and
 starts the next. Completed items/files remain until explicitly removed. After
 a process restart, an interrupted playing entry returns to queued for manual
-restart. Queue JSON is atomically replaced on updates, and audio files are
-stored under the configured queue directory with generated UUID filenames.
+restart; completed entries remain completed. Queue metadata is persisted in
+`queue.json` and atomically replaced on updates, while audio files are stored
+under the configured queue directory with generated UUID filenames. Use the
+item's **Repornește** control (or the restart endpoint above) to play a completed
+item again without re-uploading it.
 
 #### `POST /api/v1/booth/simulate`
 Uploads a `.wav` or `.mp3` file and starts streaming it at `playback_speed` as if coming live from the DJ booth mixer.

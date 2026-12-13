@@ -110,6 +110,12 @@ $desktopWeb = Join-Path $opsRoot "desktop-web"
 $mainPython = Join-Path $mainBackend ".venv\Scripts\python.exe"
 $fciPython = Join-Path $fciBackend ".venv\Scripts\python.exe"
 $lyricsPython = Join-Path $lyricsBackend ".venv\Scripts\python.exe"
+$llamaServer = "C:\AI_Portable\engine\llama-server.exe"
+$llmModel = if ($env:LLM_MODEL_PATH) {
+    $env:LLM_MODEL_PATH
+} else {
+    "C:\AI_Portable\models\gemma-4-E2B-it-Q4_K_M.gguf"
+}
 
 $requiredPaths = @(
     @{ Path = $mainPython; Setup = "Set up the main backend virtual environment as documented in README.md." },
@@ -137,7 +143,34 @@ if (-not $powerShellCommand) {
     throw "Could not find powershell.exe or pwsh.exe to open service terminals."
 }
 
-$services = @(
+$services = @()
+$missingLlmAssets = @()
+if (-not (Test-Path -LiteralPath $llamaServer -PathType Leaf)) {
+    $missingLlmAssets += $llamaServer
+}
+if (-not (Test-Path -LiteralPath $llmModel -PathType Leaf)) {
+    $missingLlmAssets += $llmModel
+}
+
+if ($missingLlmAssets.Count -eq 0) {
+    $services += @{
+        Name = "Local LLM (llama-server, 8080)"
+        Directory = $repositoryRoot
+        Executable = $llamaServer
+        Arguments = @(
+            "-m", $llmModel,
+            "--n-gpu-layers", "99",
+            "-c", "8192",
+            "--port", "8080",
+            "--parallel", "2"
+        )
+        Port = 8080
+    }
+} else {
+    Write-Warning "Local LLM will not start; missing asset(s): $($missingLlmAssets -join ', '). Set LLM_MODEL_PATH if the model is elsewhere. Live lyric translations will be unavailable without a reachable LLM."
+}
+
+$services += @(
     @{
         Name = "Main BEACH, PLEASE! API (8000)"
         Directory = $mainBackend
@@ -195,5 +228,6 @@ Write-Host ""
 Write-Host "Webapp:       http://localhost:3000"
 Write-Host "Main API:     http://localhost:8000/health"
 Write-Host "FCI API:      http://localhost:8001/api/health"
+Write-Host "Local LLM:    http://localhost:8080/health"
 Write-Host "Live Lyrics:  http://localhost:8090/healthz"
-Write-Host "This script does not install dependencies or start the optional local LLM."
+Write-Host "The local LLM uses llama.cpp's llama-server (not Ollama). This script does not install dependencies or launch the mobile app."
