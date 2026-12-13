@@ -7,6 +7,7 @@ import {
   FCI_CONNECTION_LABELS,
   useFciTelemetry,
 } from "@/components/features/machine-vision/useFciTelemetry";
+import DensityThresholdSlider from "@/components/features/machine-vision/DensityThresholdSlider";
 
 interface HeatmapWindowProps {
   zones: HeatmapZone[];
@@ -23,8 +24,13 @@ export function HeatmapWindow({
   const [selectedZoneId, setSelectedZoneId] = useState("main-stage");
   // Live crowd positions from the optional Machine Vision (FCI) service; the
   // map still renders (zones, paths, POIs) when that service is offline.
-  const { cameras, telemetry, connection } = useFciTelemetry();
-  const machineVision = useMemo(() => ({ telemetry, cameras }), [telemetry, cameras]);
+  const { cameras, telemetry, settings, connection, saveDensityThreshold } = useFciTelemetry();
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
+  const densityThreshold = settings?.density_threshold;
+  const machineVision = useMemo(
+    () => ({ telemetry, cameras, densityThreshold }),
+    [telemetry, cameras, densityThreshold]
+  );
 
   const sortedZones = [...zones].sort((a, b) => b.density - a.density);
   const peakZone = sortedZones[0];
@@ -70,7 +76,7 @@ export function HeatmapWindow({
             className="map-canvas-frame heatmap-live-map"
             aria-label="Harta 2D a festivalului cu heatmap-ul machine vision"
           >
-            <FestivalMap baseMap="official" showPeoplePoints={false} machineVision={machineVision} />
+            <FestivalMap baseMap="official" heatmapOnly machineVision={machineVision} />
           </div>
 
           <div className="heatmap-legend">
@@ -82,6 +88,19 @@ export function HeatmapWindow({
             </span>
             <span>Heatmap-ul vine din camerele FCI. Densitățile pe zone sunt în lista alăturată.</span>
           </div>
+          {settings && (
+            <DensityThresholdSlider
+              value={settings.density_threshold}
+              maxDensity={connection === "live" ? telemetry?.max_density_sqm : null}
+              onCommit={(value) => {
+                setThresholdError(null);
+                void saveDensityThreshold(value).catch((reason: unknown) =>
+                  setThresholdError(reason instanceof Error ? reason.message : "Nu s-a putut salva pragul de densitate.")
+                );
+              }}
+            />
+          )}
+          {thresholdError && <p className="fci-density-threshold-error" role="alert">{thresholdError}</p>}
         </div>
 
         <div className="panel-box">

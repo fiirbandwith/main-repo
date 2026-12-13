@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { FciCamera, FciTelemetry } from "./types";
+import type { FciCamera, FciSettings, FciTelemetry } from "./types";
 
 export const FCI_API_BASE = (process.env.NEXT_PUBLIC_FCI_API_URL || "http://localhost:8001").replace(/\/+$/, "");
 const FCI_WS_URL = (process.env.NEXT_PUBLIC_FCI_WS_URL || "ws://localhost:8001/ws/telemetry").replace(/\/+$/, "");
@@ -30,16 +30,19 @@ export function useFciTelemetry({ withTracks = false }: { withTracks?: boolean }
   const [telemetry, setTelemetry] = useState<FciTelemetry | null>(null);
   const [connection, setConnection] = useState<FciConnection>("connecting");
   const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<FciSettings | null>(null);
 
   const refresh = useCallback(async () => {
-    const [healthResponse, cameraResponse, telemetryResponse] = await Promise.all([
+    const [healthResponse, cameraResponse, telemetryResponse, settingsResponse] = await Promise.all([
       fetch(`${FCI_API_BASE}/api/health`, { cache: "no-store" }),
       fetch(`${FCI_API_BASE}/api/cameras`, { cache: "no-store" }),
-      fetch(`${FCI_API_BASE}/api/telemetry?tracks=${withTracks}`, { cache: "no-store" })
+      fetch(`${FCI_API_BASE}/api/telemetry?tracks=${withTracks}`, { cache: "no-store" }),
+      fetch(`${FCI_API_BASE}/api/settings`, { cache: "no-store" })
     ]);
-    if (!healthResponse.ok || !cameraResponse.ok || !telemetryResponse.ok) {
+    if (!healthResponse.ok || !cameraResponse.ok || !telemetryResponse.ok || !settingsResponse.ok) {
       throw new Error("Nu s-a putut citi starea serviciului FCI.");
     }
+    setSettings((await settingsResponse.json()) as FciSettings);
     const nextCameras = (await cameraResponse.json()) as FciCamera[];
     setCameras(nextCameras);
     setTelemetry((await telemetryResponse.json()) as FciTelemetry);
@@ -99,5 +102,19 @@ export function useFciTelemetry({ withTracks = false }: { withTracks?: boolean }
     };
   }, [refresh, withTracks]);
 
-  return { cameras, telemetry, connection, error, setError, refresh };
+  /** Saves the persons/m² alert threshold (the rest of the settings unchanged). */
+  const saveDensityThreshold = useCallback(async (densityThreshold: number) => {
+    if (!settings) return;
+    const next = { ...settings, density_threshold: densityThreshold };
+    setSettings(next);
+    const response = await fetch(`${FCI_API_BASE}/api/settings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next)
+    });
+    if (!response.ok) throw new Error(`Nu s-a putut salva pragul de densitate (HTTP ${response.status}).`);
+    setSettings((await response.json()) as FciSettings);
+  }, [settings]);
+
+  return { cameras, telemetry, settings, connection, error, setError, refresh, saveDensityThreshold };
 }

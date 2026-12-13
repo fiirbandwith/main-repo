@@ -276,19 +276,29 @@ function addStudioLayers(map: MapLibreMap) {
   });
 }
 
+/**
+ * Heatmap intensity from the persons/m² alert threshold: a lower threshold
+ * reaches red sooner (intensity scales with 1/threshold).
+ */
+const HEATMAP_INTENSITY_AT_DEFAULT = 0.015;
+function heatmapIntensity(densityThreshold?: number) {
+  const threshold = densityThreshold && densityThreshold > 0 ? densityThreshold : 3.5;
+  return Math.min(4, Math.max(0.01, HEATMAP_INTENSITY_AT_DEFAULT * (3.5 / threshold)));
+}
+
 /** Interactive public map rendered from the Festival Map Studio export. */
 export default function FestivalMap({
   machineVision,
   onMapPointPick,
   baseMap = "street",
-  showPeoplePoints = true
+  heatmapOnly = false
 }: {
   machineVision?: FciMapOverlay;
   onMapPointPick?: (point: MapPoint) => void;
   /** "official": the official PNG festival map with only the Machine Vision overlays, as in the FCI UI. */
   baseMap?: FestivalBaseMap;
-  /** false: only the density heatmap, without a dot per detected person. */
-  showPeoplePoints?: boolean;
+  /** true: only the density heatmap, without person dots, cameras, coverage polygons or queues. */
+  heatmapOnly?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -403,13 +413,13 @@ export default function FestivalMap({
           source: "fci-people",
           paint: {
             "heatmap-weight": ["get", "weight"],
-            "heatmap-intensity": 0.8,
+            "heatmap-intensity": heatmapIntensity(machineVisionRef.current?.densityThreshold),
             "heatmap-radius": 24,
             "heatmap-opacity": 0.65,
             "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(56,189,248,0)", 0.25, "#38bdf8", 0.5, "#34d399", 0.75, "#fbbf24", 1, "#f43f5e"]
           }
         });
-        if (showPeoplePoints) map.addLayer({
+        map.addLayer({
           id: "fci-person-points",
           type: "circle",
           source: "fci-people",
@@ -529,6 +539,13 @@ export default function FestivalMap({
           paint: { "text-color": "#22d3ee", "text-halo-color": "#161614", "text-halo-width": 1.5 }
         });
 
+        if (heatmapOnly) {
+          for (const layer of map.getStyle().layers) {
+            if (layer.id.startsWith("fci-") && layer.id !== "fci-heatmap") {
+              map.setLayoutProperty(layer.id, "visibility", "none");
+            }
+          }
+        }
       });
 
       // The official PNG already shows every stage, bar and gate.
@@ -577,7 +594,7 @@ export default function FestivalMap({
       disposed = true;
       cleanup?.();
     };
-  }, [baseMap, showPeoplePoints]);
+  }, [baseMap, heatmapOnly]);
 
   useEffect(() => {
     // isStyleLoaded() is false while background tiles load (e.g. after a pan),
@@ -592,6 +609,9 @@ export default function FestivalMap({
     const align = map.getSource("fci-align") as GeoJSONSource | undefined;
     const pending = map.getSource("fci-pending") as GeoJSONSource | undefined;
     people?.setData(data.people);
+    if (map.getLayer("fci-heatmap")) {
+      map.setPaintProperty("fci-heatmap", "heatmap-intensity", heatmapIntensity(machineVision?.densityThreshold));
+    }
     cameras?.setData(data.cameras);
     fov?.setData(data.fov);
     queues?.setData(data.queues);

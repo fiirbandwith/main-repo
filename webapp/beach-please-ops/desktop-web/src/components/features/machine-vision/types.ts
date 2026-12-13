@@ -71,6 +71,14 @@ export interface FciCameraResult {
   error: string | null;
 }
 
+/** Global FCI settings (GET/PUT /api/settings). */
+export interface FciSettings {
+  meters_per_map_pixel: number;
+  /** Persons per m² (over 5×5 m cells) from which FCI raises a critical density alert. */
+  density_threshold: number;
+  service_rate_per_min: number;
+}
+
 /** PUT /api/cameras/{id} response. `align_errors` are metres per landmark (null = above the horizon). */
 export interface FciCameraSaveResult {
   camera: FciCamera;
@@ -85,4 +93,6 @@ export interface FciMapOverlay {
   alignPoints?: Array<MapPoint & { label: string }>;
   /** Coverage (FOV) polygon being drawn, shown live until it is saved. */
   pendingPolygon?: MapPoint[];
+  /** Persons/m² shown as the hottest heatmap colour (the FCI alert threshold). */
+  densityThreshold?: number;
 }

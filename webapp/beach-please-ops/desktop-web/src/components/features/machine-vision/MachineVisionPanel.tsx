@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import FestivalMap from "@/components/map/FestivalMap";
 import type { FciCamera, FciCameraSaveResult, FciMapOverlay, FciTrack, MapPoint } from "./types";
 import { FCI_API_BASE as API_BASE, FCI_CONNECTION_LABELS, useFciTelemetry } from "./useFciTelemetry";
+import DensityThresholdSlider from "./DensityThresholdSlider";
 
 /** FCI analyses every frame in its fixed 960×640 canvas space. */
 const FRAME_W = 960;
@@ -20,7 +21,8 @@ function trackColor(track: FciTrack) {
 }
 
 export default function MachineVisionPanel({ hidden = false }: { hidden?: boolean }) {
-  const { cameras, telemetry, connection, error, setError, refresh } = useFciTelemetry({ withTracks: true });
+  const { cameras, telemetry, settings, connection, error, setError, refresh, saveDensityThreshold } =
+    useFciTelemetry({ withTracks: true });
   const [selectedId, setSelectedId] = useState("");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceKind, setSourceKind] = useState<"image" | "video" | null>(null);
@@ -432,7 +434,8 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
     telemetry,
     cameras,
     alignPoints: alignPairs.map((pair, index) => ({ x: pair.map[0], y: pair.map[1], label: String(index + 1) })),
-    pendingPolygon: mapTool === "fov" ? pendingFov : []
+    pendingPolygon: mapTool === "fov" ? pendingFov : [],
+    densityThreshold: settings?.density_threshold
   };
   const calibrated = selectedCamera?.persp?.mode === "manual";
   const pairErrors = selectedCamera && calibrated && alignPairs.length >= 2 ? alignErrors[selectedCamera.id] ?? [] : [];
@@ -588,6 +591,15 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
                 )}
               />
             </>
+          )}
+          {settings && (
+            <DensityThresholdSlider
+              value={settings.density_threshold}
+              maxDensity={telemetry?.max_density_sqm}
+              onCommit={(value) => void saveDensityThreshold(value).catch((reason: unknown) =>
+                setError(reason instanceof Error ? reason.message : "Nu s-a putut salva pragul de densitate.")
+              )}
+            />
           )}
 
           <button

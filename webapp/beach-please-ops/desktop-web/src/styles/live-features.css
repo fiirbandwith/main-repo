@@ -440,3 +440,22 @@
   line-height: 1;
   color: #161614;
 }
+
+.fci-density-threshold {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+.fci-density-threshold input[type="range"] {
+  width: 100%;
+  accent-color: #f43f5e;
+}
+.fci-density-threshold label span,
+.fci-density-threshold-hint {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.fci-density-threshold-error {
+  color: #f87171;
+  font-size: 0.8rem;
+}
