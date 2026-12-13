@@ -612,6 +612,65 @@ body {
   overflow: hidden;
 }
 
+.map-placeholder {
+  display: grid;
+  place-items: center;
+  background-image:
+    linear-gradient(rgba(191, 185, 165, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(191, 185, 165, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.map-placeholder-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.map-placeholder-mark {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--c-line);
+  margin-bottom: 0.35rem;
+}
+
+.map-placeholder-mark::before,
+.map-placeholder-mark::after {
+  content: "";
+  position: absolute;
+  background-color: var(--c-line-strong);
+}
+
+.map-placeholder-mark::before {
+  width: 2px;
+  top: -8px;
+  bottom: -8px;
+  left: 50%;
+}
+
+.map-placeholder-mark::after {
+  height: 2px;
+  left: -8px;
+  right: -8px;
+  top: 50%;
+}
+
+.map-placeholder-content strong {
+  color: var(--c-fg);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+}
+
+.map-placeholder-content > span:last-child {
+  color: var(--c-fg-80);
+  font-size: 0.9rem;
+}
+
 .heatmap-legend {
   margin-top: 0.65rem;
   padding-top: 0.6rem;
