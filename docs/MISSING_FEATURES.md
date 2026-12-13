@@ -14,7 +14,7 @@
 | 2 | AI Crowd Density Tracking | 🟢 Implementat | `machine-vision/` + `webapp/` |
 | 3 | Live Festival Heatmap (Command Center) | 🟡 Parțial | `machine-vision/` + `webapp/` |
 | 4 | Crowd Control automat și predictiv | 🔴 Aproape absent | `machine-vision/` + `webapp/` |
-| 5 | Line-up inteligent (overlap + delay) | 🔴 Lipsește | `webapp/` |
+| 5 | Line-up inteligent (overlap + delay) | 🟢 Implementat | `webapp/` |
 | 6 | Live Lyrics Translation & Artist Lore | 🟡 Parțial | `live-music-translation/` |
 | 7 | Social Line-up Sharing | 🔴 Lipsește | `webapp/` |
 | 8 | Alerte automate la anomalii în mulțime | 🟡 Parțial | `machine-vision/` |
@@ -67,16 +67,17 @@ sau așteptarea la coadă depășește ~8 minute (`crowd_advisor` în webapp + a
 - **Control operațional:** alertarea echipele de la porți pentru deschiderea culoarelor suplimentare
   cu 15–20 de minute înainte de un val estimat de oameni (predictie pe baza tendințelor FCI).
 
-### 5. Line-up inteligent cu overlap & delay — 🔴 Lipsește
+### 5. Line-up inteligent cu overlap & delay — 🟢 Implementat
 
-**Există:** doar CMS-ul de program al concertelor (fereastra „Program Concerte” din `/ops`).
+Pagina publică permite participanților să salveze artiștii favoriți și să consulte programul
+personalizat; favoritele sunt păstrate local în browser. Aplicația detectează suprapunerile pe baza
+duratei și întârzierii seturilor și sugerează cum pot fi împărțite între scene, incluzând un interval
+de deplasare de 5 minute.
 
-**Lipsește (complet):**
-- Selectarea artiștilor favoriți și construirea programului personalizat.
-- Detectarea conflictelor de suprapunere și propunerea unui interval optim
-  (ex: „primele 30 min la Scena A, apoi la Scena B”).
-- Actualizarea orei din dashboard de către organizator + notificare instantanee către toți
-  utilizatorii care au artistul în listă la un delay.
+Organizatorii pot actualiza întârzierea din `/ops`. Modificările sunt difuzate în timp real prin
+WebSocket; participanții conectați care au artistul la favorite primesc o notificare în aplicație
+și, dacă au acordat permisiunea, o notificare de browser. Partajarea programului și coordonarea
+programelor unui grup rămân în afara acestei funcționalități și sunt urmărite separat la punctul 7.
 
 ### 6. Live Lyrics Translation & Artist Lore — 🟡 Parțial
 
@@ -135,9 +136,8 @@ operațională; pentru Audio/Sunet, alerta este adresată inginerilor de sunet.
 
 ## Prioritate sugerată pentru demo
 
-1. **#5 Line-up inteligent** — funcție vizibilă publicului, folosește datele CMS existente.
-2. **#9 Buton SOS** — impact maxim (siguranță), bazat pe GPS/geolocalizare deja disponibile.
-3. **#10 Click & Collect** — valoare comercială demonstrabilă.
-4. **#7 Social Line-up Sharing** — complet nou, dar simplu (link/QR + suprapunere).
-5. Completările de la #1–#4 și #8 — datele FCI există deja, trebuie doar expuse către
+1. **#9 Buton SOS** — impact maxim (siguranță), bazat pe GPS/geolocalizare deja disponibile.
+2. **#10 Click & Collect** — valoare comercială demonstrabilă.
+3. **#7 Social Line-up Sharing** — complet nou, dar simplu (link/QR + suprapunere).
+4. Completările de la #1, #3, #4 și #8 — datele FCI există deja, trebuie doar expuse către
    participanți și făcute predictive/automate.
