@@ -136,6 +136,7 @@ metadata and never accepts a caller-supplied filesystem path.
 | `PATCH` | `/api/v1/booth/queue/order` | JSON `{"stage_id":"main-stage","item_ids":["<id>","<id>"]}` (IDs from item `id`) |
 | `DELETE` | `/api/v1/booth/queue/{item_id}?stage_id=<id>` | No body |
 | `POST` | `/api/v1/booth/queue/start` | JSON `{"stage_id":"main-stage","item_id":"<optional id>","playback_speed":1.0}` |
+| `POST` | `/api/v1/booth/queue/{item_id}/restart` | JSON `{"stage_id":"main-stage","playback_speed":1.0}`; immediately restarts a completed item if the stage is idle |
 | `POST` | `/api/v1/booth/queue/stop` | JSON `{"stage_id":"main-stage"}` |
 | `POST` | `/api/v1/booth/queue/skip` | JSON `{"stage_id":"main-stage"}` |
 | `GET` | `/api/v1/booth/queue/{item_id}/audio` | No body; streams stored MP3/WAV |
@@ -148,8 +149,11 @@ Only one item may play per stage. Natural completion marks it completed and
 starts the next queued item. Stop leaves it queued; skip marks it completed and
 starts the next. Completed items/files remain until explicitly removed. After
 a process restart, an interrupted playing entry returns to queued for manual
-restart. Queue JSON is atomically replaced on updates, and audio files are
-stored under the configured queue directory with generated UUID filenames.
+restart; completed entries remain completed. Queue metadata is persisted in
+`queue.json` and atomically replaced on updates, while audio files are stored
+under the configured queue directory with generated UUID filenames. Use the
+item's **Repornește** control (or the restart endpoint above) to play a completed
+item again without re-uploading it.
 
 #### `POST /api/v1/booth/simulate`
 Uploads a `.wav` or `.mp3` file and starts streaming it at `playback_speed` as if coming live from the DJ booth mixer.

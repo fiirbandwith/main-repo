@@ -129,6 +129,23 @@ export default function LiveMusicConsole() {
     }
   };
 
+  const restartItem = async (itemId: string) => {
+    setBusy(true);
+    try {
+      await requestJson(`${queuePath}/${encodeURIComponent(itemId)}/restart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage_id: stageId, playback_speed: playbackSpeed })
+      });
+      await refreshQueue();
+      setUploadStatus("Piesa a fost repornită.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Nu s-a putut reporni piesa.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const controlQueue = async (action: "stop" | "skip") => {
     setBusy(true);
     try {
@@ -236,7 +253,7 @@ export default function LiveMusicConsole() {
             <audio controls src={`${API_BASE}${activeItem.audio_url}`} aria-label={`Previzualizare ${activeItem.filename}`} />
           </>
         ) : (
-          <p>Nu există o piesă în redare. Piesele finalizate rămân în coadă până când sunt șterse.</p>
+          <p>Nu există o piesă în redare. Piesele finalizate pot fi repornite sau șterse.</p>
         )}
         <div className="feature-form">
           <button
@@ -288,6 +305,14 @@ export default function LiveMusicConsole() {
                         aria-label={`Mută ${item.filename} în jos`}
                       >↓</button>
                     </>
+                  )}
+                  {item.status === "completed" && (
+                    <button
+                      type="button"
+                      className="feature-button"
+                      disabled={busy || Boolean(activeItem)}
+                      onClick={() => void restartItem(item.id)}
+                    >Repornește</button>
                   )}
                   <button type="button" className="feature-button" disabled={busy || item.status === "playing"} onClick={() => void removeItem(item.id)}>Șterge</button>
                 </span>
