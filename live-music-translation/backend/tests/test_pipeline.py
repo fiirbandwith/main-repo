@@ -44,6 +44,15 @@ class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
             ) as transcribe,
             patch.object(
                 booth_simulator.translator,
+                "translate_batch",
+                new_callable=AsyncMock,
+                return_value=(
+                    None,
+                    {0: {"en": "test lyric", "ro": "vers de test", "source": "llm"}},
+                ),
+            ) as translate_batch,
+            patch.object(
+                booth_simulator.translator,
                 "translate_line",
                 new_callable=AsyncMock,
                 return_value={"en": "test lyric", "ro": "vers de test", "source": "llm"},
@@ -58,6 +67,10 @@ class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.messages, [])
         self.assertEqual(self.stage._pending[0]["kind"], "line")
         self.assertEqual(self.stage._pending[0]["text"], "test lyric")
+        # A single window is translated with one batch call (no per-line calls
+        # when the batch result is complete).
+        translate_batch.assert_called_once()
+        self.assertEqual(translate_batch.call_args.args[0], ["test lyric"])
 
     async def test_reports_transcription_failure_to_attendees(self) -> None:
         with (
@@ -129,16 +142,32 @@ class LookaheadPipelineTests(unittest.IsolatedAsyncioTestCase):
             return ([{"start": 0.5, "end": 1.5, "text": "adios"}], "es")
 
         track = {"track_id": "t1", "title": "T", "artist": "A", "source": "unknown"}
+
+        # Batch succeeds for window 1's line; window 3's line is missing from
+        # the result and must be retried per line.
+        async def fake_translate_batch(texts, title, artist):
+            return (
+                "es",
+                {0: {"en": "x", "ro": "y", "source": "llm"}} if texts == ["hola"] else {},
+            )
+
         with (
             patch.object(booth_simulator, "CHUNK_SEC", 4.0),
             patch.object(booth_simulator, "STRIDE_SEC", 4.0),
             patch.object(booth_simulator.vocal_separator, "separate", side_effect=lambda a, sr: a),
             patch.object(booth_simulator.transcriber, "transcribe", side_effect=fake_transcribe),
+            # Batch succeeds for window 1's line; window 3's line is missing
+            # from the result and must be retried per line.
+            patch.object(
+                booth_simulator.translator,
+                "translate_batch",
+                AsyncMock(side_effect=fake_translate_batch),
+            ) as translate_batch,
             patch.object(
                 booth_simulator.translator,
                 "translate_line",
                 AsyncMock(return_value={"en": "x", "ro": "y", "source": "llm"}),
-            ),
+            ) as translate_line,
             patch.object(booth_simulator, "identify_track", AsyncMock(return_value=track)),
         ):
             # 4x playback: the whole 10 s track runs in ~2.5 s of wall time.
@@ -169,6 +198,109 @@ class LookaheadPipelineTests(unittest.IsolatedAsyncioTestCase):
         # All three windows were processed (two lines + one empty window).
         self.assertEqual(len(calls), 3)
         self.assertEqual(messages[-1][1]["payload"]["state"], "stopped")
+        # Each non-empty window used exactly one batch call (the empty window
+        # has no lines to translate); per-line translation only happens for
+        # lines missing from the batch result (window 3's line here).
+        self.assertEqual(translate_batch.call_count, 2)
+        self.assertEqual(translate_line.call_count, 1)
+
+
+class BatchWindowTranslationTests(unittest.IsolatedAsyncioTestCase):
+    """Phase 2: a window's lines are translated with one batch call; lines
+    missing from a partial result are retried concurrently."""
+
+    async def _process(self, lines, batch_result, line_translation=None):
+        stage = booth_simulator.BoothStage("test-stage", AsyncMock())
+        stage.audio = np.zeros((2, 44_100), dtype=np.float32)
+        stage.sr = 44_100
+        track = {"track_id": "t1", "title": "T", "artist": "A", "source": "unknown"}
+        stage.current_track = booth_simulator.TrackInfo(**track)
+        # Track whether both per-line retries are in flight at the same time,
+        # which only happens with asyncio.gather (concurrent), not sequentially.
+        inflight = 0
+        concurrent = False
+
+        async def fake_translate_line(*args, **kwargs):
+            nonlocal inflight, concurrent
+            inflight += 1
+            if inflight == 2:
+                concurrent = True
+            await asyncio.sleep(0)
+            inflight -= 1
+            return line_translation or {"en": "fallback", "ro": "fallback", "source": "llm"}
+
+        with (
+            patch.object(
+                booth_simulator.vocal_separator, "separate", side_effect=lambda a, sr: a
+            ),
+            patch.object(
+                booth_simulator.transcriber, "transcribe", return_value=(lines, "es")
+            ),
+            patch.object(
+                booth_simulator.translator,
+                "translate_batch",
+                AsyncMock(return_value=batch_result),
+            ) as translate_batch,
+            patch.object(
+                booth_simulator.translator,
+                "translate_line",
+                AsyncMock(side_effect=fake_translate_line),
+            ) as translate_line,
+        ):
+            await stage._process_window(0, 10, stage.audio[:, : 44_100 * 10])
+        translate_line.concurrent = concurrent
+        return stage, translate_batch, translate_line
+
+    async def test_batch_used_once_and_missing_lines_retried_concurrently(self) -> None:
+        lines = [
+            {"start": 0.5, "end": 1.5, "text": "uno"},
+            {"start": 2.0, "end": 3.0, "text": "dos"},
+            {"start": 4.0, "end": 5.0, "text": "tres"},
+        ]
+        # Batch returns only line 1; lines 0 and 2 must be retried per line.
+        batch_done = {1: {"en": "two", "ro": "dos", "source": "llm"}}
+        stage, translate_batch, translate_line = await self._process(
+            lines, ("es", batch_done)
+        )
+
+        translate_batch.assert_called_once()
+        self.assertEqual(translate_batch.call_args.args[0], ["uno", "dos", "tres"])
+        # Both missing lines retried, no sequential per-line calls for the rest.
+        self.assertEqual(translate_line.call_count, 2)
+        self.assertEqual(
+            sorted(c.args[0] for c in translate_line.call_args_list), ["tres", "uno"]
+        )
+        # The batch language code wins over the ASR one.
+        self.assertEqual([item["language"] for item in stage._pending], ["es", "es", "es"])
+        translations = [item["translation"] for item in stage._pending]
+        self.assertEqual(translations[1], {"en": "two", "ro": "dos", "source": "llm"})
+        # Retried lines keep their own fallback result and source reporting.
+        self.assertEqual(translations[0]["source"], "llm")
+        self.assertEqual(translations[0]["en"], "fallback")
+        # Missing lines are retried concurrently, not one after another:
+        # both calls were in flight before either resolved.
+        self.assertEqual(translate_line.await_count, 2)
+        self.assertTrue(translate_line.concurrent)
+
+    async def test_full_llm_failure_falls_back_per_line(self) -> None:
+        lines = [
+            {"start": 0.5, "end": 1.5, "text": "uno"},
+            {"start": 2.0, "end": 3.0, "text": "dos"},
+        ]
+        # Batch failed entirely (no language, no lines) -> every line retried.
+        stage, translate_batch, translate_line = await self._process(
+            lines,
+            (None, {}),
+            line_translation={"en": "", "ro": "", "source": "none"},
+        )
+
+        translate_batch.assert_called_once()
+        self.assertEqual(translate_line.call_count, 2)
+        # Fallback semantics preserved: no language invented, "none" source kept.
+        self.assertEqual([item["language"] for item in stage._pending], ["es", "es"])
+        self.assertEqual(
+            [item["translation"]["source"] for item in stage._pending], ["none", "none"]
+        )
 
 
 class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):

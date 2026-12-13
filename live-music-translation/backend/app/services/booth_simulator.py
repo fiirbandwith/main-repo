@@ -405,16 +405,41 @@ class BoothStage:
                 return
             self._instrumental_active = False
 
-            # 3) Dedup the overlap + translate; lines are buffered with their
-            #    absolute timestamps and emitted by the playhead-paced consumer.
+            # 3) Dedup the overlap, then translate the whole window in one
+            #    batch LLM call; lines are buffered with their absolute
+            #    timestamps and emitted by the playhead-paced consumer.
+            kept: list[tuple[float, float, str]] = []
             for ln in lines:
                 start, end = w_start + ln["start"], w_start + ln["end"]
                 text = ln["text"]
                 if not _normalize(text) or self._is_duplicate(start, end, text):
                     continue
-                translation = await translator.translate_line(
-                    text, title, artist, self._prev_lines, language
+                kept.append((start, end, text))
+            if not kept:
+                return
+
+            # One batch call replaces N sequential per-line calls; the batch
+            # result also carries the language code for these lines.
+            batch_lang, done = await translator.translate_batch(
+                [text for _, _, text in kept], title, artist
+            )
+            language = batch_lang or language
+
+            # Lines missing from a partial batch result are retried
+            # concurrently (bounded) instead of sequentially.
+            missing = [pos for pos in range(len(kept)) if pos not in done]
+            retries = await asyncio.gather(
+                *(
+                    translator.translate_line(
+                        kept[pos][2], title, artist, self._prev_lines, language
+                    )
+                    for pos in missing
                 )
+            )
+            done.update(zip(missing, retries))
+
+            latency_ms = int((time.monotonic() - t0) * 1000)
+            for pos, (start, end, text) in enumerate(kept):
                 self._record_line(start, end, text)
                 self._pending.append(
                     {
@@ -424,10 +449,10 @@ class BoothStage:
                         "end": end,
                         "text": text,
                         "language": language,
-                        "translation": translation,
+                        "translation": done[pos],
                         # True processing time, captured at production — not at
                         # emission, which is deliberately delayed to the timestamp.
-                        "latency_ms": int((time.monotonic() - t0) * 1000),
+                        "latency_ms": latency_ms,
                     }
                 )
         except Exception as exc:
