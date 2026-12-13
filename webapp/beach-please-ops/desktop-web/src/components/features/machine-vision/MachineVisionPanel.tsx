@@ -2,17 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import FestivalMap from "@/components/map/FestivalMap";
-import type { FciCamera, FciMapOverlay, FciTelemetry, MapPoint } from "./types";
+import type { FciCamera, FciCameraSaveResult, FciMapOverlay, FciTrack, MapPoint } from "./types";
+import { FCI_API_BASE as API_BASE, FCI_CONNECTION_LABELS, useFciTelemetry } from "./useFciTelemetry";
 
-const API_BASE = (process.env.NEXT_PUBLIC_FCI_API_URL || "http://localhost:8001").replace(/\/+$/, "");
-const WS_URL = (process.env.NEXT_PUBLIC_FCI_WS_URL || "ws://localhost:8001/ws/telemetry").replace(/\/+$/, "");
+/** FCI analyses every frame in its fixed 960×640 canvas space. */
+const FRAME_W = 960;
+const FRAME_H = 640;
+/** Crowd test clip copied from machine-vision/test_footage by scripts/copy-test-footage.mjs. */
+const TEST_VIDEO_URL = process.env.NEXT_PUBLIC_FCI_TEST_VIDEO_URL?.trim() || "/test-footage/crowd-test.mp4";
+const TEST_VIDEO_NAME = "WhatsApp Video 2026-12-12 at 17.10.27.mp4 (mulțime, test)";
+/** Pre-calibrated aerial camera over the main-stage crowd on the official map. */
+const TEST_VIDEO_CAMERA_ID = "CAM-01";
+
+function trackColor(track: FciTrack) {
+  if (track.is_valid_fov) return track.is_pose_fallen ? "#f43f5e" : "#34d399";
+  return "rgba(148, 163, 184, 0.8)";
+}
 
 export default function MachineVisionPanel() {
-  const [cameras, setCameras] = useState<FciCamera[]>([]);
-  const [telemetry, setTelemetry] = useState<FciTelemetry | null>(null);
+  const { cameras, telemetry, connection, error, setError, refresh } = useFciTelemetry({ withTracks: true });
   const [selectedId, setSelectedId] = useState("");
-  const [connection, setConnection] = useState("Se conectează");
-  const [error, setError] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceKind, setSourceKind] = useState<"image" | "video" | null>(null);
   const [sourceName, setSourceName] = useState("");
@@ -21,92 +30,115 @@ export default function MachineVisionPanel() {
   const [mapTool, setMapTool] = useState<"position" | "fov" | "align" | null>(null);
   const [pendingFov, setPendingFov] = useState<MapPoint[]>([]);
   const [pendingAlignImage, setPendingAlignImage] = useState<MapPoint | null>(null);
+  // Per-landmark error in metres from the last calibration the server solved, per camera.
+  const [alignErrors, setAlignErrors] = useState<Record<string, Array<number | null>>>({});
+  const [videoPaused, setVideoPaused] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sourceRev = useRef(0);
+  // Frames are encoded from an off-screen canvas so the boxes drawn on the
+  // visible feed never end up in the JPEG sent to FCI.
+  const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hasFrame = useRef(false);
+  // FCI drops frames whose source_rev is lower than the last one it saw, and it
+  // keeps that in memory across page reloads, so start from the clock, not 0.
+  const sourceRev = useRef(Math.floor(Date.now() / 1000));
   const inFlight = useRef(false);
 
   const selectedCamera = cameras.find((camera) => camera.id === selectedId) ?? null;
-
-  const refresh = useCallback(async () => {
-    const [healthResponse, cameraResponse, telemetryResponse] = await Promise.all([
-      fetch(`${API_BASE}/api/health`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/cameras`, { cache: "no-store" }),
-      fetch(`${API_BASE}/api/telemetry`, { cache: "no-store" })
-    ]);
-    if (!healthResponse.ok || !cameraResponse.ok || !telemetryResponse.ok) {
-      throw new Error("Nu s-a putut citi starea serviciului FCI.");
-    }
-    const nextCameras = (await cameraResponse.json()) as FciCamera[];
-    const nextTelemetry = (await telemetryResponse.json()) as FciTelemetry;
-    setCameras(nextCameras);
-    setTelemetry(nextTelemetry);
-    setSelectedId((current) => current && nextCameras.some((camera) => camera.id === current)
-      ? current
-      : nextCameras[0]?.id ?? "");
-    setConnection("Backend FCI conectat");
-    setError(null);
-  }, []);
+  const selectedResult = selectedId ? telemetry?.camera_results?.[selectedId] ?? null : null;
 
   useEffect(() => {
-    let disposed = false;
-    let socket: WebSocket | null = null;
-    let reconnect: ReturnType<typeof setTimeout> | null = null;
-    let poll: ReturnType<typeof setInterval> | null = null;
-    let backoff = 1000;
+    setSelectedId((current) => current && cameras.some((camera) => camera.id === current)
+      ? current
+      : cameras[0]?.id ?? "");
+  }, [cameras]);
 
-    const load = async () => {
-      try {
-        await refresh();
-      } catch (reason) {
-        if (!disposed) {
-          setConnection("Backend FCI offline");
-          setError(reason instanceof Error ? reason.message : "Eroare necunoscută la conectarea FCI.");
-        }
+  const captureCanvas = () => {
+    if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas");
+    const canvas = captureCanvasRef.current;
+    canvas.width = FRAME_W;
+    canvas.height = FRAME_H;
+    return canvas;
+  };
+
+  /** Draws the live source plus FCI boxes and the numbered calibration landmarks. */
+  const paintFeed = useCallback(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    if (canvas.width !== FRAME_W) canvas.width = FRAME_W;
+    if (canvas.height !== FRAME_H) canvas.height = FRAME_H;
+    const video = videoRef.current;
+    const frame = captureCanvasRef.current;
+    if (sourceKind === "video" && video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      context.drawImage(video, 0, 0, FRAME_W, FRAME_H);
+    } else if (frame && hasFrame.current) {
+      context.drawImage(frame, 0, 0);
+    } else {
+      context.fillStyle = "#0f172a";
+      context.fillRect(0, 0, FRAME_W, FRAME_H);
+    }
+    for (const track of selectedResult?.tracks ?? []) {
+      const [x1, y1, x2, y2] = track.bbox;
+      context.strokeStyle = trackColor(track);
+      context.fillStyle = trackColor(track);
+      context.setLineDash(track.is_valid_fov ? [] : [4, 3]);
+      if (track.kind === "point") {
+        context.beginPath();
+        context.arc((x1 + x2) / 2, (y1 + y2) / 2, 3, 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.lineWidth = 2;
+        context.strokeRect(x1, y1, x2 - x1, y2 - y1);
       }
-    };
+    }
+    context.setLineDash([]);
+    // Calibration landmarks, numbered like their markers on the map.
+    (selectedCamera?.align_pairs ?? []).forEach((pair, index) => {
+      const [x, y] = pair.img;
+      context.strokeStyle = "#22d3ee";
+      context.lineWidth = 2.5;
+      context.beginPath();
+      context.arc(x, y, 9, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = "#22d3ee";
+      context.font = "700 14px sans-serif";
+      context.textAlign = "left";
+      context.fillText(String(index + 1), x + 12, y + 5);
+    });
+    if (pendingAlignImage) {
+      context.strokeStyle = "#fbbf24";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(pendingAlignImage.x, pendingAlignImage.y, 11 + 2 * Math.sin(performance.now() / 150), 0, Math.PI * 2);
+      context.stroke();
+    }
+  }, [selectedResult, selectedCamera, pendingAlignImage, sourceKind]);
 
-    const connect = () => {
-      if (disposed) return;
-      socket = new WebSocket(WS_URL);
-      socket.onopen = () => {
-        backoff = 1000;
-        setConnection("Telemetrie live");
-      };
-      socket.onmessage = (event) => {
-        try {
-          setTelemetry(JSON.parse(event.data) as FciTelemetry);
-        } catch {
-          setError("Telemetrie FCI invalidă.");
-        }
-      };
-      socket.onerror = () => socket?.close();
-      socket.onclose = () => {
-        if (disposed) return;
-        setConnection("Se reconectează la telemetrie");
-        reconnect = setTimeout(connect, backoff);
-        backoff = Math.min(backoff * 2, 10000);
-      };
-    };
+  // Repaint every animation frame so the feed plays smoothly; the latest
+  // painter is read from a ref so the loop does not restart on each update.
+  const paintFeedRef = useRef(paintFeed);
+  paintFeedRef.current = paintFeed;
 
-    void load();
-    connect();
-    poll = setInterval(load, 10000);
-    return () => {
-      disposed = true;
-      if (reconnect) clearTimeout(reconnect);
-      if (poll) clearInterval(poll);
-      socket?.close();
+  useEffect(() => {
+    if (!sourceUrl) return;
+    let frameId = 0;
+    const loop = () => {
+      paintFeedRef.current();
+      frameId = requestAnimationFrame(loop);
     };
-  }, [refresh]);
+    frameId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frameId);
+  }, [sourceUrl]);
 
   useEffect(() => {
     setConfidence(selectedCamera?.detector.conf ?? 0.25);
   }, [selectedCamera]);
 
   useEffect(() => () => {
-    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    // Only uploaded files own an object URL; the bundled test clip is a static path.
+    if (sourceUrl?.startsWith("blob:")) URL.revokeObjectURL(sourceUrl);
   }, [sourceUrl]);
 
   useEffect(() => {
@@ -114,15 +146,14 @@ export default function MachineVisionPanel() {
     let timer: ReturnType<typeof setInterval> | null = null;
     const capture = async () => {
       const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (!video || !canvas || video.paused || video.ended || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || inFlight.current) return;
+      if (!video || video.paused || video.ended || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || inFlight.current) return;
       inFlight.current = true;
       try {
+        const canvas = captureCanvas();
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Canvas-ul pentru captură nu este disponibil.");
-        canvas.width = 960;
-        canvas.height = 640;
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        hasFrame.current = true;
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
         if (!blob) throw new Error("Nu s-a putut captura cadrul video.");
         const response = await fetch(
@@ -142,7 +173,7 @@ export default function MachineVisionPanel() {
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [sourceKind, sourceUrl, selectedCamera]);
+  }, [sourceKind, sourceUrl, selectedCamera, setError]);
 
   const chooseSource = (file?: File) => {
     if (!file) return;
@@ -152,32 +183,55 @@ export default function MachineVisionPanel() {
       setError("Alege un fișier imagine sau video compatibil cu browserul.");
       return;
     }
+    applySource(URL.createObjectURL(file), isVideo ? "video" : "image", file.name, selectedCamera);
+  };
+
+  const applySource = (url: string, kind: "image" | "video", name: string, camera: FciCamera | null) => {
     sourceRev.current += 1;
-    setSourceUrl(URL.createObjectURL(file));
-    setSourceKind(isVideo ? "video" : "image");
-    setSourceName(file.name);
+    hasFrame.current = false;
+    setSourceUrl(url);
+    setSourceKind(kind);
+    setSourceName(name);
     setPendingAlignImage(null);
-    setFrameState(isVideo ? "Video pregătit pentru analiză." : "Imagine pregătită pentru analiză.");
+    setFrameState(kind === "video" ? "Video pregătit pentru analiză." : "Imagine pregătită pentru analiză.");
     setError(null);
-    if (selectedCamera) {
-      void saveCamera({ ...selectedCamera, source_mode: isVideo ? "video" : "image" }).catch((reason: unknown) =>
+    if (camera && camera.source_mode !== kind) {
+      void saveCamera({ ...camera, source_mode: kind }).catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : "Nu s-a putut salva tipul sursei.")
       );
     }
   };
 
+  const playTestVideo = () => {
+    const camera = cameras.find((item) => item.id === TEST_VIDEO_CAMERA_ID) ?? selectedCamera;
+    if (!camera) {
+      setError("FCI nu are nicio cameră. Pornește serviciul FCI sau adaugă o cameră.");
+      return;
+    }
+    setMapTool(null);
+    setPendingFov([]);
+    setSelectedId(camera.id);
+    // One save: an enabled camera in video mode (projects the full frame onto its map target).
+    const ready: FciCamera = { ...camera, enabled: true, source_mode: "video" };
+    if (!camera.enabled || camera.source_mode !== "video") {
+      void saveCamera(ready).catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : "Nu s-a putut pregăti camera pentru videoclipul de test.")
+      );
+    }
+    applySource(TEST_VIDEO_URL, "video", TEST_VIDEO_NAME, ready);
+  };
+
   const sendStillImage = async () => {
     const image = imageRef.current;
-    const canvas = canvasRef.current;
-    if (!selectedCamera || !image || !canvas || !image.complete) return;
+    if (!selectedCamera || !image || !image.complete) return;
+    const canvas = captureCanvas();
     const context = canvas.getContext("2d");
     if (!context) {
       setError("Canvas-ul pentru captură nu este disponibil.");
       return;
     }
-    canvas.width = 960;
-    canvas.height = 640;
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    hasFrame.current = true;
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
     if (!blob) {
       setError("Nu s-a putut codifica imaginea.");
@@ -215,7 +269,61 @@ export default function MachineVisionPanel() {
       body: JSON.stringify(camera)
     });
     if (!response.ok) throw new Error(`Nu s-au putut salva setările camerei (HTTP ${response.status}).`);
+    const result = (await response.json()) as FciCameraSaveResult;
+    setAlignErrors((current) => ({ ...current, [camera.id]: result.align_errors ?? [] }));
     await refresh();
+    return result;
+  };
+
+  // ---- Calibrare prin repere (same flow as the standalone FCI UI) ----
+  const toggleAlign = () => {
+    if (mapTool === "align") {
+      setMapTool(null);
+      setPendingAlignImage(null);
+      return;
+    }
+    setPendingFov([]);
+    setPendingAlignImage(null);
+    setMapTool("align");
+    // A still frame makes landmarks easier to pick; playback resumes with ▶.
+    videoRef.current?.pause();
+  };
+
+  const saveAlignPairs = async (pairs: FciCamera["align_pairs"], message: string) => {
+    if (!selectedCamera) return;
+    try {
+      await saveCamera({ ...selectedCamera, align_pairs: pairs });
+      setFrameState(message);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Nu s-au putut salva reperele de calibrare.");
+    }
+  };
+
+  const resetAlign = () => {
+    setPendingAlignImage(null);
+    void saveAlignPairs([], "Reperele au fost șterse; camera revine la proiecția fără calibrare.");
+  };
+
+  const deleteAlignPair = (index: number) => {
+    if (!selectedCamera) return;
+    void saveAlignPairs(
+      selectedCamera.align_pairs.filter((_, position) => position !== index),
+      `Reperul ${index + 1} a fost șters.`
+    );
+  };
+
+  const toggleEstimateExtra = (checked: boolean) => {
+    if (!selectedCamera) return;
+    void saveCamera({ ...selectedCamera, align_estimate_extra: checked }).catch((reason: unknown) =>
+      setError(reason instanceof Error ? reason.message : "Nu s-a putut salva opțiunea de calibrare.")
+    );
+  };
+
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) void video.play();
+    else video.pause();
   };
 
   const selectFeedReference = (event: MouseEvent<HTMLCanvasElement>) => {
@@ -317,14 +425,49 @@ export default function MachineVisionPanel() {
     }
   };
 
-  const overlay: FciMapOverlay = { telemetry, cameras };
+  const alignPairs = selectedCamera?.align_pairs ?? [];
+  const overlay: FciMapOverlay = {
+    telemetry,
+    cameras,
+    alignPoints: alignPairs.map((pair, index) => ({ x: pair.map[0], y: pair.map[1], label: String(index + 1) })),
+    pendingPolygon: mapTool === "fov" ? pendingFov : []
+  };
+  const calibrated = selectedCamera?.persp?.mode === "manual";
+  const pairErrors = selectedCamera && calibrated && alignPairs.length >= 2 ? alignErrors[selectedCamera.id] ?? [] : [];
+
+  let alignHelp: string;
+  if (!selectedCamera) alignHelp = "Alege o cameră.";
+  else if (!sourceUrl) alignHelp = "Pornește videoclipul de test sau încarcă o imagine / un video ca să vezi feed-ul camerei.";
+  else if (!selectedCamera.map_position) alignHelp = "Plasează întâi camera pe hartă (Plasează pe hartă), apoi începe calibrarea.";
+  else if (mapTool !== "align") alignHelp = alignPairs.length
+    ? `${alignPairs.length} repere salvate. Apasă „Începe calibrarea” ca să adaugi altele.`
+    : "Alege 3–4 puncte pe care le recunoști și în imagine și pe hartă (colț de cort, stâlp, intrare), la distanțe diferite și nu toate pe aceeași linie. Direcția, înclinarea și înălțimea camerei se calculează automat.";
+  else if (pendingAlignImage) alignHelp = `Reperul ${alignPairs.length + 1}, pasul 2: apasă același loc pe harta de mai sus.`;
+  else if (alignPairs.length === 0) alignHelp = "Reperul 1, pasul 1: apasă pe imaginea camerei un punct pe care îl găsești și pe hartă.";
+  else if (alignPairs.length === 1) alignHelp = "Încă un reper, de preferat la altă distanță de cameră decât primul. Pasul 1: apasă pe imagine.";
+  else alignHelp = "Calibrat. Adaugă repere pentru precizie (la distanțe diferite) sau oprește calibrarea.";
+
+  let alignResult: { text: string; warn: boolean } | null = null;
+  if (pairErrors.length && pairErrors.every((value) => value != null && Number.isFinite(value))) {
+    const values = pairErrors as number[];
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const max = Math.max(...values);
+    const persp = selectedCamera?.persp;
+    alignResult = {
+      warn: max > 5,
+      text: `Eroare medie ${mean.toFixed(1)} m, maximă ${max.toFixed(1)} m. Azimut ${selectedCamera?.direction_deg}°, înclinare ${persp?.tilt}°, înălțime ${persp?.height} m, FOV ${selectedCamera?.fov_angle_deg}°, distanță maximă ${persp?.range} m.`
+        + (max > 5 ? " Eroare mare: verifică asocierea reperelor sau adaugă altele la distanțe diferite." : "")
+    };
+  } else if (pairErrors.length) {
+    alignResult = { warn: true, text: "Unele repere cad deasupra orizontului. Alege puncte de pe sol." };
+  }
 
   return (
     <section className="feature-panel" aria-label="Machine Vision Festival Crowd Intelligence">
       <header className="feature-heading">
         <p className="feature-kicker">SIGURANȚĂ / MACHINE VISION</p>
         <h2>FESTIVAL CROWD INTELLIGENCE</h2>
-        <p>{connection} · Camera, heatmap și cozi folosesc coordonatele hărții oficiale.</p>
+        <p>{FCI_CONNECTION_LABELS[connection]} · Camera, heatmap și cozi folosesc coordonatele hărții oficiale.</p>
       </header>
 
       <div className="feature-grid">
@@ -358,34 +501,17 @@ export default function MachineVisionPanel() {
             >
               Desenează acoperirea
             </button>
-            <button
-              type="button"
-              className="feature-button"
-              disabled={!selectedCamera || !sourceUrl}
-              onClick={() => { setPendingAlignImage(null); setMapTool("align"); }}
-            >
-              Calibrare cu repere
-            </button>
             {mapTool === "fov" && (
               <>
                 <span>{pendingFov.length} puncte FOV (minimum 3)</span>
+                <button type="button" className="feature-button" disabled={!pendingFov.length} onClick={() => setPendingFov((points) => points.slice(0, -1))}>
+                  Șterge ultimul punct
+                </button>
                 <button type="button" className="feature-button feature-button-primary" disabled={pendingFov.length < 3} onClick={() => void saveFov()}>
                   Salvează FOV
                 </button>
                 <button type="button" className="feature-button" onClick={() => { setMapTool(null); setPendingFov([]); }}>
                   Anulează
-                </button>
-              </>
-            )}
-            {mapTool === "align" && (
-              <>
-                <span>{pendingAlignImage ? "Punct feed selectat; alege aceeași locație pe hartă." : "Selectează un punct de reper în feed."}</span>
-                <button
-                  type="button"
-                  className="feature-button"
-                  onClick={() => { setMapTool(null); setPendingAlignImage(null); }}
-                >
-                  Închide calibrarea
                 </button>
               </>
             )}
@@ -457,7 +583,15 @@ export default function MachineVisionPanel() {
             </>
           )}
 
-          <label className="feature-button feature-button-primary" htmlFor="fci-source">
+          <button
+            type="button"
+            className="feature-button feature-button-primary"
+            disabled={!cameras.length}
+            onClick={playTestVideo}
+          >
+            Rulează videoclipul de test (mulțime)
+          </button>
+          <label className="feature-button" htmlFor="fci-source">
             Încarcă imagine / video pentru analiză
           </label>
           <input
@@ -471,29 +605,28 @@ export default function MachineVisionPanel() {
           <p>{frameState}</p>
 
           {sourceUrl && sourceKind === "video" && (
-            <video ref={videoRef} className="feature-video" src={sourceUrl} controls muted playsInline />
+            <video
+              ref={videoRef}
+              className="feature-media-hidden"
+              src={sourceUrl}
+              muted
+              playsInline
+              autoPlay
+              loop
+              onPlay={() => setVideoPaused(false)}
+              onPause={() => setVideoPaused(true)}
+              onError={() => setError(sourceUrl === TEST_VIDEO_URL
+                ? "Videoclipul de test lipsește. Rulează din nou npm run dev ca să fie copiat din machine-vision/test_footage."
+                : "Browserul nu poate reda acest fișier video.")}
+            />
           )}
           {sourceUrl && sourceKind === "image" && (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img ref={imageRef} src={sourceUrl} alt="Sursă încărcată pentru analiza FCI" className="feature-source-image" onLoad={() => void sendStillImage().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Analiza imaginii a eșuat."))} />
+              <img ref={imageRef} src={sourceUrl} alt="Sursă încărcată pentru analiza FCI" className="feature-media-hidden" onLoad={() => void sendStillImage().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Analiza imaginii a eșuat."))} />
               <button type="button" className="feature-button" onClick={() => void sendStillImage().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Analiza imaginii a eșuat."))}>Reanalizează imaginea</button>
             </>
           )}
-          {sourceUrl && (
-            <canvas
-              ref={canvasRef}
-              className={`feature-feed-canvas${mapTool === "align" ? " is-pick-mode" : ""}`}
-              onClick={selectFeedReference}
-              onKeyDown={(event) => {
-                if (mapTool === "align" && event.key === "Enter") setPendingAlignImage({ x: 480, y: 320 });
-              }}
-              role="button"
-              tabIndex={0}
-              aria-label="Feed video; în modul calibrare selectează un reper, Enter alege centrul cadrului"
-            />
-          )}
-
           {telemetry?.queues.map((queue) => (
             <div className="feature-list-item" key={queue.zone_id}>
               <strong>{queue.zone_id}</strong>
@@ -509,9 +642,92 @@ export default function MachineVisionPanel() {
           {error && <p className="feature-error" role="alert">{error}</p>}
         </div>
 
-        <div className="feature-map" aria-label="Heatmap și poziții FCI suprapuse pe harta festivalului">
-          {mapTool && <div className="map-pick-instruction">Selectează pe harta oficială {mapTool === "position" ? "poziția camerei" : mapTool === "fov" ? "colțurile acoperirii FOV" : "punctul corespondent de calibrare"}.</div>}
-          <FestivalMap machineVision={overlay} onMapPointPick={placeMapPoint} />
+        <div className="feature-map-column">
+          <div className="feature-map" aria-label="Heatmap și poziții FCI suprapuse pe harta festivalului">
+            {mapTool && <div className="map-pick-instruction">Selectează pe harta oficială {mapTool === "position" ? "poziția camerei" : mapTool === "fov" ? "colțurile acoperirii FOV" : pendingAlignImage ? "același loc ca reperul ales pe feed" : "— întâi alege reperul pe feed-ul de mai jos"}.</div>}
+            <FestivalMap baseMap="official" machineVision={overlay} onMapPointPick={placeMapPoint} />
+          </div>
+
+          <section className="feature-calibration" aria-label="Feed cameră și calibrare prin repere">
+            <div className="feature-calibration-head">
+              <div>
+                <strong>Feed {selectedCamera?.name ?? "cameră"} · Calibrare prin repere</strong>
+                <p>{alignHelp}</p>
+              </div>
+              <div className="feature-form">
+                <button
+                  type="button"
+                  className="feature-button feature-button-primary"
+                  disabled={!selectedCamera || !sourceUrl || (!selectedCamera.map_position && mapTool !== "align")}
+                  onClick={toggleAlign}
+                >
+                  {mapTool === "align" ? "■ Oprește calibrarea" : "▶ Începe calibrarea"}
+                </button>
+                <button type="button" className="feature-button" disabled={!alignPairs.length} onClick={resetAlign}>
+                  Șterge reperele
+                </button>
+              </div>
+            </div>
+
+            {alignPairs.length > 0 && (
+              <div className="feature-align-pairs">
+                {alignPairs.map((_, index) => {
+                  const pairError = pairErrors[index];
+                  const tone = pairError === undefined ? "" : pairError == null || pairError > 5 ? " is-bad" : " is-good";
+                  return (
+                    <span key={index} className={`feature-align-chip${tone}`}>
+                      Reper {index + 1}
+                      {pairError === undefined ? "" : pairError == null ? " · în afara solului" : ` · ${pairError.toFixed(1)} m`}
+                      <button type="button" aria-label={`Șterge reperul ${index + 1}`} onClick={() => deleteAlignPair(index)}>✕</button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {selectedCamera && (
+              <label className="feature-check">
+                <input
+                  type="checkbox"
+                  checked={selectedCamera.align_estimate_extra ?? true}
+                  onChange={(event) => toggleEstimateExtra(event.target.checked)}
+                />
+                Estimează și poziția camerei și FOV-ul (de la 3 repere; scoate bifa dacă știi unde e camera)
+              </label>
+            )}
+            {alignResult && <p className={alignResult.warn ? "feature-calibration-warn" : "feature-calibration-ok"}>{alignResult.text}</p>}
+
+            {sourceUrl ? (
+              <canvas
+                ref={canvasRef}
+                width={FRAME_W}
+                height={FRAME_H}
+                className={`feature-calibration-canvas${mapTool === "align" ? " is-pick-mode" : ""}`}
+                onClick={selectFeedReference}
+                onKeyDown={(event) => {
+                  if (mapTool === "align" && event.key === "Enter") setPendingAlignImage({ x: FRAME_W / 2, y: FRAME_H / 2 });
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label="Feed-ul camerei; în modul calibrare apasă un reper, Enter alege centrul cadrului"
+              />
+            ) : (
+              <div className="feature-feed-empty">Niciun feed. Apasă „Rulează videoclipul de test (mulțime)” sau încarcă o sursă.</div>
+            )}
+
+            {sourceUrl && (
+              <div className="feature-row">
+                {sourceKind === "video" && (
+                  <button type="button" className="feature-button" onClick={togglePlayback}>
+                    {videoPaused ? "▶ Redă" : "⏸ Pauză"}
+                  </button>
+                )}
+                <span>{selectedResult ? `${selectedResult.valid_count} persoane pe hartă` : "Așteaptă primul rezultat FCI"}</span>
+                <span>{selectedResult?.clipped ?? 0} excluse (în afara acoperirii)</span>
+                {selectedResult?.inference_ms != null && <span>{Math.round(selectedResult.inference_ms)} ms / cadru</span>}
+                {selectedResult?.error && <span className="feature-error">{selectedResult.error}</span>}
+              </div>
+            )}
+          </section>
         </div>
       </div>
       <p className="feature-row">FCI analizează fișiere imagine/video încărcate local; nu există încă un conector direct pentru flux CCTV live. Detectările din fișiere nu reprezintă telemetrie reală de festival.</p>

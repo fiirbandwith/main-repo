@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/copy-maplibre-worker.mjs",
+    "predev": "node scripts/copy-maplibre-worker.mjs && node scripts/copy-test-footage.mjs",
     "dev": "next dev -p 3000",
-    "prebuild": "node scripts/copy-maplibre-worker.mjs",
+    "prebuild": "node scripts/copy-maplibre-worker.mjs && node scripts/copy-test-footage.mjs",
     "build": "next build",
-    "prestart": "node scripts/copy-maplibre-worker.mjs",
+    "prestart": "node scripts/copy-maplibre-worker.mjs && node scripts/copy-test-footage.mjs",
     "start": "next start -p 3000",
     "lint": "next lint"
   },

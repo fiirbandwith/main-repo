@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { FeatureCollection, LineString, Point, Polygon } from "geojson";
+import type { Feature, FeatureCollection, LineString, Point, Polygon } from "geojson";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import mapProject from "../../../../festival_map_studio_project.json";
 import type { FciMapOverlay } from "@/components/features/machine-vision/types";
@@ -47,6 +47,34 @@ function toCoordinates(point: MapPoint): Position {
   return [longitude, latitude];
 }
 
+/**
+ * Official festival map ("HARTA OFICIALĂ 2026", 1008×756) placed on the canonical
+ * 1400×920 map exactly like the standalone Machine Vision UI draws it: full
+ * height, centred horizontally, with the rest filled in grass green. Camera
+ * calibration landmarks picked on it therefore match the FCI service 1:1.
+ */
+const OFFICIAL_MAP_URL = "/maps/harta-oficiala-2026.jpg";
+const OFFICIAL_MAP_FILL = "#dcebc8";
+const officialImageWidth = 1008 * (mapProject.meta.height_px / 756);
+const officialImageLeft = (mapProject.meta.width_px - officialImageWidth) / 2;
+const officialImageCoordinates: [Position, Position, Position, Position] = [
+  toCoordinates({ x: officialImageLeft, y: 0 }),
+  toCoordinates({ x: officialImageLeft + officialImageWidth, y: 0 }),
+  toCoordinates({ x: officialImageLeft + officialImageWidth, y: mapProject.meta.height_px }),
+  toCoordinates({ x: officialImageLeft, y: mapProject.meta.height_px })
+];
+
+export type FestivalBaseMap = "street" | "official";
+
+// On the official map the camera may pan/zoom out well past the image, so the
+// whole map always fits whatever the panel's aspect ratio is.
+const lngSpan = projectBounds[1][0] - projectBounds[0][0];
+const latSpan = projectBounds[1][1] - projectBounds[0][1];
+const officialMaxBounds: [[number, number], [number, number]] = [
+  [projectBounds[0][0] - lngSpan, projectBounds[0][1] - latSpan],
+  [projectBounds[1][0] + lngSpan, projectBounds[1][1] + latSpan]
+];
+
 function fciFeatureCollections(overlay?: FciMapOverlay) {
   const telemetry = overlay?.telemetry;
   const people: FeatureCollection<Point, { weight: number; kind: string }> = {
@@ -90,7 +118,42 @@ function fciFeatureCollections(overlay?: FciMapOverlay) {
         }]
       : [])
   };
-  return { people, cameras, fov, queues };
+  const align: FeatureCollection<Point, { label: string }> = {
+    type: "FeatureCollection",
+    features: (overlay?.alignPoints ?? []).map((point) => ({
+      type: "Feature" as const,
+      properties: { label: point.label },
+      geometry: { type: "Point" as const, coordinates: toCoordinates(point) }
+    }))
+  };
+  // Coverage polygon being drawn: vertices, the outline so far and, from 3 points, the area.
+  const pendingPoints = overlay?.pendingPolygon ?? [];
+  const pendingRing = pendingPoints.map(toCoordinates);
+  const pendingFeatures: Array<Feature<Point | LineString | Polygon, { label: string }>> =
+    pendingPoints.map((point, index) => ({
+      type: "Feature",
+      properties: { label: String(index + 1) },
+      geometry: { type: "Point", coordinates: toCoordinates(point) }
+    }));
+  if (pendingRing.length >= 2) {
+    pendingFeatures.push({
+      type: "Feature",
+      properties: { label: "" },
+      geometry: { type: "LineString", coordinates: pendingRing.length >= 3 ? [...pendingRing, pendingRing[0]] : pendingRing }
+    });
+  }
+  if (pendingRing.length >= 3) {
+    pendingFeatures.push({
+      type: "Feature",
+      properties: { label: "" },
+      geometry: { type: "Polygon", coordinates: [[...pendingRing, pendingRing[0]]] }
+    });
+  }
+  const pending: FeatureCollection<Point | LineString | Polygon, { label: string }> = {
+    type: "FeatureCollection",
+    features: pendingFeatures
+  };
+  return { people, cameras, fov, queues, align, pending };
 }
 
 const zoneFeatures: FeatureCollection<
@@ -152,13 +215,77 @@ const poiStyles: Record<string, { label: string; color: string }> = {
   vip: { label: "VIP", color: "#c084fc" }
 };
 
+/** Zones, paths and camera fields from the Festival Map Studio export (street map only). */
+function addStudioLayers(map: MapLibreMap) {
+  map.addSource("festival-zones", { type: "geojson", data: zoneFeatures });
+  map.addLayer({
+    id: "festival-zone-fills",
+    type: "fill",
+    source: "festival-zones",
+    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 }
+  });
+  map.addLayer({
+    id: "festival-zone-outlines",
+    type: "line",
+    source: "festival-zones",
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": 2.5,
+      "line-opacity": 0.95
+    }
+  });
+
+  map.addSource("festival-camera-fields", { type: "geojson", data: cameraFeatures });
+  map.addLayer({
+    id: "festival-camera-fills",
+    type: "fill",
+    source: "festival-camera-fields",
+    paint: { "fill-color": "#38bdf8", "fill-opacity": 0.12 }
+  });
+  map.addLayer({
+    id: "festival-camera-outlines",
+    type: "line",
+    source: "festival-camera-fields",
+    paint: { "line-color": "#38bdf8", "line-width": 1.5, "line-dasharray": [2, 2] }
+  });
+
+  map.addSource("festival-paths", { type: "geojson", data: pathFeatures });
+  map.addLayer({
+    id: "festival-path-lines",
+    type: "line",
+    source: "festival-paths",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#f8e7ae", "line-width": 3, "line-opacity": 0.9 }
+  });
+
+  map.addLayer({
+    id: "festival-zone-labels",
+    type: "symbol",
+    source: "festival-zones",
+    layout: {
+      "text-field": ["get", "name"],
+      "text-size": 11,
+      "text-anchor": "center",
+      "text-allow-overlap": true
+    },
+    paint: {
+      "text-color": "#ffffff",
+      "text-halo-color": "#161614",
+      "text-halo-width": 1.5
+    }
+  });
+}
+
 /** Interactive public map rendered from the Festival Map Studio export. */
 export default function FestivalMap({
   machineVision,
-  onMapPointPick
+  onMapPointPick,
+  baseMap = "street"
 }: {
   machineVision?: FciMapOverlay;
   onMapPointPick?: (point: MapPoint) => void;
+  /** "official": the official PNG festival map with only the Machine Vision overlays, as in the FCI UI. */
+  baseMap?: FestivalBaseMap;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -180,26 +307,57 @@ export default function FestivalMap({
 
       maplibregl.setWorkerUrl(new URL("/maplibre-gl-worker.mjs", window.location.href).href);
 
+      const official = baseMap === "official";
       const map = new maplibregl.Map({
         container,
         bounds: projectBounds,
-        maxBounds: projectBounds,
-        fitBoundsOptions: { padding: 48, maxZoom: 16.5 },
-        attributionControl: { compact: true },
-        style: {
-          version: 8,
-          sources: { background: backgroundSource },
-          layers: [{
-            id: "map-background",
-            type: "raster",
-            source: "background",
-            paint: backgroundPaint
-          }]
-        }
+        maxBounds: official ? officialMaxBounds : projectBounds,
+        fitBoundsOptions: official ? { padding: 12 } : { padding: 48, maxZoom: 16.5 },
+        attributionControl: official ? false : { compact: true },
+        style: official
+          ? {
+              version: 8,
+              sources: {
+                background: { type: "image", url: OFFICIAL_MAP_URL, coordinates: officialImageCoordinates }
+              },
+              layers: [
+                { id: "map-fill", type: "background", paint: { "background-color": OFFICIAL_MAP_FILL } },
+                { id: "map-background", type: "raster", source: "background", paint: { "raster-fade-duration": 0 } }
+              ]
+            }
+          : {
+              version: 8,
+              sources: { background: backgroundSource },
+              layers: [{
+                id: "map-background",
+                type: "raster",
+                source: "background",
+                paint: backgroundPaint
+              }]
+            }
       });
       mapRef.current = map;
 
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+      if (official) {
+        // One click back to the whole official map in frame.
+        map.addControl({
+          onAdd: () => {
+            const group = document.createElement("div");
+            group.className = "maplibregl-ctrl maplibregl-ctrl-group";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "map-fit-button";
+            button.title = "Toată harta în cadru";
+            button.setAttribute("aria-label", "Toată harta în cadru");
+            button.textContent = "⤢";
+            button.addEventListener("click", () => map.fitBounds(projectBounds, { padding: 12 }));
+            group.append(button);
+            return group;
+          },
+          onRemove: () => undefined
+        }, "top-right");
+      }
       map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }));
       map.on("click", (event) => {
         const pick = mapPointPickRef.current;
@@ -210,63 +368,7 @@ export default function FestivalMap({
       });
 
       map.on("load", () => {
-        map.addSource("festival-zones", { type: "geojson", data: zoneFeatures });
-        map.addLayer({
-          id: "festival-zone-fills",
-          type: "fill",
-          source: "festival-zones",
-          paint: { "fill-color": ["get", "color"], "fill-opacity": 0.3 }
-        });
-        map.addLayer({
-          id: "festival-zone-outlines",
-          type: "line",
-          source: "festival-zones",
-          paint: {
-            "line-color": ["get", "color"],
-            "line-width": 2.5,
-            "line-opacity": 0.95
-          }
-        });
-
-        map.addSource("festival-camera-fields", { type: "geojson", data: cameraFeatures });
-        map.addLayer({
-          id: "festival-camera-fills",
-          type: "fill",
-          source: "festival-camera-fields",
-          paint: { "fill-color": "#38bdf8", "fill-opacity": 0.12 }
-        });
-        map.addLayer({
-          id: "festival-camera-outlines",
-          type: "line",
-          source: "festival-camera-fields",
-          paint: { "line-color": "#38bdf8", "line-width": 1.5, "line-dasharray": [2, 2] }
-        });
-
-        map.addSource("festival-paths", { type: "geojson", data: pathFeatures });
-        map.addLayer({
-          id: "festival-path-lines",
-          type: "line",
-          source: "festival-paths",
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": "#f8e7ae", "line-width": 3, "line-opacity": 0.9 }
-        });
-
-        map.addLayer({
-          id: "festival-zone-labels",
-          type: "symbol",
-          source: "festival-zones",
-          layout: {
-            "text-field": ["get", "name"],
-            "text-size": 11,
-            "text-anchor": "center",
-            "text-allow-overlap": true
-          },
-          paint: {
-            "text-color": "#ffffff",
-            "text-halo-color": "#161614",
-            "text-halo-width": 1.5
-          }
-        });
+        if (!official) addStudioLayers(map);
 
         const fci = fciFeatureCollections(machineVisionRef.current);
         map.addSource("fci-people", { type: "geojson", data: fci.people });
@@ -345,10 +447,67 @@ export default function FestivalMap({
           layout: { "text-field": ["get", "label"], "text-size": 10, "text-offset": [0, 1.4] },
           paint: { "text-color": "#fff7ed", "text-halo-color": "#161614", "text-halo-width": 1 }
         });
+        // Coverage polygon while it is being drawn (before "Salvează FOV").
+        map.addSource("fci-pending", { type: "geojson", data: fci.pending });
+        map.addLayer({
+          id: "fci-pending-fill",
+          type: "fill",
+          source: "fci-pending",
+          filter: ["==", ["geometry-type"], "Polygon"],
+          paint: { "fill-color": "#fbbf24", "fill-opacity": 0.22 }
+        });
+        map.addLayer({
+          id: "fci-pending-line",
+          type: "line",
+          source: "fci-pending",
+          filter: ["==", ["geometry-type"], "LineString"],
+          paint: { "line-color": "#fbbf24", "line-width": 2.5, "line-dasharray": [2, 1] }
+        });
+        map.addLayer({
+          id: "fci-pending-points",
+          type: "circle",
+          source: "fci-pending",
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-radius": 6,
+            "circle-color": "#fbbf24",
+            "circle-stroke-color": "#161614",
+            "circle-stroke-width": 2
+          }
+        });
+        map.addLayer({
+          id: "fci-pending-labels",
+          type: "symbol",
+          source: "fci-pending",
+          filter: ["==", ["geometry-type"], "Point"],
+          layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, -1.3], "text-allow-overlap": true },
+          paint: { "text-color": "#fde68a", "text-halo-color": "#161614", "text-halo-width": 1.5 }
+        });
+        // Landmark calibration markers, numbered like on the camera feed.
+        map.addSource("fci-align", { type: "geojson", data: fci.align });
+        map.addLayer({
+          id: "fci-align-points",
+          type: "circle",
+          source: "fci-align",
+          paint: {
+            "circle-radius": 8,
+            "circle-color": "rgba(34, 211, 238, 0.15)",
+            "circle-stroke-color": "#22d3ee",
+            "circle-stroke-width": 2.5
+          }
+        });
+        map.addLayer({
+          id: "fci-align-labels",
+          type: "symbol",
+          source: "fci-align",
+          layout: { "text-field": ["get", "label"], "text-size": 12, "text-offset": [1.1, 0], "text-anchor": "left", "text-allow-overlap": true },
+          paint: { "text-color": "#22d3ee", "text-halo-color": "#161614", "text-halo-width": 1.5 }
+        });
 
       });
 
-      mapProject.pois.forEach((poi) => {
+      // The official PNG already shows every stage, bar and gate.
+      if (!official) mapProject.pois.forEach((poi) => {
         const style = poiStyles[poi.category];
         const marker = document.createElement("button");
         marker.type = "button";
@@ -392,20 +551,26 @@ export default function FestivalMap({
       disposed = true;
       cleanup?.();
     };
-  }, []);
+  }, [baseMap]);
 
   useEffect(() => {
+    // isStyleLoaded() is false while background tiles load (e.g. after a pan),
+    // which would drop live updates; the FCI sources exist once "load" ran.
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map) return;
     const data = fciFeatureCollections(machineVision);
     const people = map.getSource("fci-people") as GeoJSONSource | undefined;
     const cameras = map.getSource("fci-cameras") as GeoJSONSource | undefined;
     const fov = map.getSource("fci-fov") as GeoJSONSource | undefined;
     const queues = map.getSource("fci-queues") as GeoJSONSource | undefined;
+    const align = map.getSource("fci-align") as GeoJSONSource | undefined;
+    const pending = map.getSource("fci-pending") as GeoJSONSource | undefined;
     people?.setData(data.people);
     cameras?.setData(data.cameras);
     fov?.setData(data.fov);
     queues?.setData(data.queues);
+    align?.setData(data.align);
+    pending?.setData(data.pending);
   }, [machineVision]);
 
   return <div ref={containerRef} className="interactive-map-canvas" aria-label="Hartă interactivă a festivalului" />;

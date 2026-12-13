@@ -1,7 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { HeatmapZone } from "@/types/festival";
+import FestivalMap from "@/components/map/FestivalMap";
+import {
+  FCI_CONNECTION_LABELS,
+  useFciTelemetry,
+} from "@/components/features/machine-vision/useFciTelemetry";
 
 interface HeatmapWindowProps {
   zones: HeatmapZone[];
@@ -16,6 +21,10 @@ export function HeatmapWindow({
 }: HeatmapWindowProps) {
   const [activePreset, setActivePreset] = useState<"concert" | "apus" | "pauza">("concert");
   const [selectedZoneId, setSelectedZoneId] = useState("main-stage");
+  // Live crowd positions from the optional Machine Vision (FCI) service; the
+  // map still renders (zones, paths, POIs) when that service is offline.
+  const { cameras, telemetry, connection } = useFciTelemetry();
+  const machineVision = useMemo(() => ({ telemetry, cameras }), [telemetry, cameras]);
 
   const sortedZones = [...zones].sort((a, b) => b.density - a.density);
   const peakZone = sortedZones[0];
@@ -58,18 +67,20 @@ export function HeatmapWindow({
           </div>
 
           <div
-            className="map-canvas-frame map-placeholder"
-            aria-label="Harta operațională va fi disponibilă aici"
+            className="map-canvas-frame heatmap-live-map"
+            aria-label="Harta 2D a festivalului cu heatmap-ul machine vision"
           >
-            <div className="map-placeholder-content">
-              <span className="map-placeholder-mark" aria-hidden="true" />
-              <strong>HARTĂ ÎN CURS DE CONFIGURARE</strong>
-              <span>Harta reală va fi integrată aici.</span>
-            </div>
+            <FestivalMap baseMap="official" machineVision={machineVision} />
           </div>
 
           <div className="heatmap-legend">
-            <span>Densitățile actuale sunt afișate în lista alăturată.</span>
+            <span>
+              Machine vision: {FCI_CONNECTION_LABELS[connection]}
+              {connection === "live" && telemetry
+                ? ` · ${telemetry.total_people_in_bounds} persoane detectate · max ${telemetry.max_density_sqm.toFixed(2)} pers/m²`
+                : ""}
+            </span>
+            <span>Punctele și heatmap-ul vin din camerele FCI. Densitățile pe zone sunt în lista alăturată.</span>
           </div>
         </div>
 
