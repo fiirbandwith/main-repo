@@ -8,6 +8,11 @@ export interface FciCamera {
   source_mode: "demo" | "image" | "video";
   map_position: number[] | null;
   direction_deg: number;
+  fov_angle_deg?: number;
+  /** Physical camera model; "manual" once landmark calibration has been solved. */
+  persp?: { mode: "off" | "manual"; tilt: number; height: number; range: number };
+  /** Also estimate camera position + FOV from 3+ landmarks. */
+  align_estimate_extra?: boolean;
   fov_polygon_map: number[][];
   align_pairs: Array<{ img: number[]; map: number[] }>;
   detector: {
@@ -40,9 +45,56 @@ export interface FciTelemetry {
     map_center: [number, number] | null;
   }>;
   alerts: Array<{ type: string; severity: string; message: string; action: string; x: number; y: number }>;
+  /** Only present when telemetry is requested with `tracks=true`. */
+  camera_results?: Record<string, FciCameraResult>;
+}
+
+/** One detection in the FCI 960×640 frame space, with the reason it was kept or excluded. */
+export interface FciTrack {
+  track_id: number;
+  bbox: [number, number, number, number];
+  kind: "box" | "point";
+  conf: number;
+  is_valid_fov: boolean;
+  is_excluded_zone: boolean;
+  is_outside_video_section: boolean;
+  is_pose_fallen: boolean;
+}
+
+export interface FciCameraResult {
+  tracks: FciTrack[];
+  valid_count: number;
+  clipped: number;
+  analyzed_media_time: number | null;
+  detector_mode: string | null;
+  inference_ms: number | null;
+  error: string | null;
+}
+
+/** Global FCI settings (GET/PUT /api/settings). */
+export interface FciSettings {
+  meters_per_map_pixel: number;
+  /** Persons per m² (over 5×5 m cells) from which FCI raises a critical density alert. */
+  density_threshold: number;
+  service_rate_per_min: number;
+}
+
+/** PUT /api/cameras/{id} response. `align_errors` are metres per landmark (null = above the horizon). */
+export interface FciCameraSaveResult {
+  camera: FciCamera;
+  align_solved: boolean;
+  align_errors: Array<number | null>;
 }
 
 export interface FciMapOverlay {
   telemetry: FciTelemetry | null;
   cameras: FciCamera[];
+  /** Numbered landmark markers of the camera being calibrated (map pixels). */
+  alignPoints?: Array<MapPoint & { label: string }>;
+  /** Coverage (FOV) polygon being drawn, shown live until it is saved. */
+  pendingPolygon?: MapPoint[];
+  /** Persons/m² shown as the hottest heatmap colour (the FCI alert threshold). */
+  densityThreshold?: number;
+  /** FCI map scale (metres per canonical map pixel), used for the 5×5 m density cells. */
+  metersPerMapPixel?: number;
 }

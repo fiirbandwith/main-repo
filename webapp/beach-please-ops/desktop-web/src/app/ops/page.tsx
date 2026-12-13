@@ -65,6 +65,12 @@ const FALLBACK_CMS: FestivalCmsData = {
 
 export default function OrganizerDashboardPage() {
   const [activeTab, setActiveTab] = useState<MainTabId>("win-program");
+  // Once opened, Crowd Intelligence stays mounted (hidden) on other tabs so the
+  // camera video keeps playing and feeding FCI, and the heatmap stays live.
+  const [machineVisionOpened, setMachineVisionOpened] = useState(false);
+  useEffect(() => {
+    if (activeTab === "win-machine-vision") setMachineVisionOpened(true);
+  }, [activeTab]);
   const [cms, setCms] = useState<FestivalCmsData>(FALLBACK_CMS);
   const [heatmapZones, setHeatmapZones] = useState<HeatmapZone[]>([]);
   const [cameras, setCameras] = useState<CameraInfo[]>([]);
@@ -271,7 +277,7 @@ export default function OrganizerDashboardPage() {
           />
         )}
 
-        {activeTab === "win-machine-vision" && <MachineVisionPanel />}
+        {machineVisionOpened && <MachineVisionPanel hidden={activeTab !== "win-machine-vision"} />}
 
         {activeTab === "win-live-music" && <LiveMusicConsole />}
       </main>
