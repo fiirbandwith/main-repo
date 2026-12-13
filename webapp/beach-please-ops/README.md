@@ -63,6 +63,7 @@ beach-please-ops/
 │           ├── cms.py                         # Fereastra 1–4: Program, Repere, Zone, Ghid
 │           ├── heatmap.py                     # Fereastra 6: Hartă & Heatmap densități
 │           ├── ai_alerts.py                   # Fereastra 5: Alertă AI (LLM / Heuristic Advisor)
+│           ├── feedback.py                    # Feedback Live al participanților (Pulse & Quality Check)
 │           └── integration.py                 # API Federat pentru combinarea cu alte proiecte
 ├── desktop-web/                               # Aplicația Desktop Next.js
 │   ├── vercel.json
@@ -165,7 +166,7 @@ Scanează codul QR cu aplicația **Expo Go** pe Android/iOS.
 
 ---
 
-## 4. Cele 7 Ferestre Funcționale (Mapare din `index.html`)
+## 4. Ferestrele Funcționale (Mapare din `index.html`)
 
 1. **1. Program Concerte (`win-program`)**: Adăugare, editare (oră, titlu, scenă, categorie `main`/`beach`/`night`, descriere) și ștergere momente din program.
 2. **2. Reperele Zilei (`win-repere`)**: Gestionare repere/anunțuri importante cu oră și mesaj.
@@ -174,6 +175,9 @@ Scanează codul QR cu aplicația **Expo Go** pe Android/iOS.
    * *Bara comună CMS (`CmsToolbar`)*: **SALVEAZĂ PE SITE ✓** (persistă în DB și emite `CMS_UPDATED` pe WebSocket), **COPIAZĂ BACKUP** (JSON în clipboard) și **REVINO LA INIȚIAL** (confirmare în 2 pași).
 5. **5. Alertă AI (`win-ai` / `#llm-analysis-container`)**: Populează automat `#llm-status-slot` (**STARE ZONĂ**) și `#llm-advice-slot` (**RECOMANDĂRI PENTRU ECHIPA DE SECURITATE**) pe baza densităților din teren.
 6. **6. Hartă & Heatmap (`win-harta`)**: Hartă interactivă **MapLibre GL JS** centrată pe Costinești cu strat heatmap GeoJSON + mod schiță tactică, preseturi rapide (*Concert Principal*, *Apus pe Plajă*, *Pauză & Mâncare*) și slidere live per zonă sincronizate în timp real pe Desktop și Mobile.
+7. **7. Feedback Live (`FeedbackWindow`)**: Barometru live al feedback-ului participanților (formular public cu 5 categorii + rating 1–5, cu zonă identificată automat din GPS sau selectată manual). Backend-ul păstrează ultimele 1.000 de rapoarte, transmite agregarea pe ultima oră prin WebSocket către `/ops` și emite alertă când 3+ evaluări de 1–2 stele pentru aceeași categorie/zonă ajung în 10 minute (alerta Audio/Sunet merge către inginerii de sunet).
+
+Module suplimentare în `/ops`: **Consolă Muzică Live** (coadă partajată Live Lyrics), **Crowd Intelligence** (analiză FCI: camere, cadre/video, densitate, cozi, heatmap) și **Line-up inteligent** în Program Concerte (durată per moment + anunțare delay cu notificări live către favoriți pe site-ul public).
 
 ---
 
@@ -207,6 +211,12 @@ Base URL local: `http://localhost:8000`
 | `GET` | `/api/v1/ai/alert` | Returnează evaluarea curentă (`riskLevel`, `targetZone`, `peakDensity`, `zoneStatus`, `securityAdvice`). |
 | `POST` | `/api/v1/ai/analyze` | Forțează o nouă analiză AI (folosind și LLM extern dacă `LLM_API_URL` este setat) și emite `AI_ALERT_UPDATED`. |
 
+### E2. Feedback Live (`/api/v1/feedback`)
+| Metodă | Endpoint | Descriere |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/feedback/summary` | Returnează agregarea feedback-ului pe ultima oră (pe categorie și zonă). |
+| `POST` | `/api/v1/feedback` | Primește un raport de la site-ul public (categorie, rating 1–5, zonă); persistă în starea locală/Supabase, emite `FEEDBACK_UPDATED` pe `/ws/ops` și, la pragul atins, `FEEDBACK_ALERT`. |
+
 ### F. Integrare cu Alte Proiecte (`/api/v1/integration`) — Pentru Proiectul Final
 | Metodă | Endpoint | Autentificare | Descriere |
 | :--- | :--- | :--- | :--- |
@@ -220,7 +230,11 @@ La conectare, clientul primește automat mesajul `INITIAL_STATE`. Ulterior prime
 * `CMS_UPDATED` — datele publice au fost salvate/resetate;
 * `HEATMAP_UPDATED` — densitățile zonelor s-au modificat;
 * `AI_ALERT_UPDATED` — recomandări noi pentru echipa de securitate;
+* `FEEDBACK_UPDATED` — agregatul feedback-ului s-a modificat;
+* `FEEDBACK_ALERT` — alertă când mai mulți participanți raportează aceeași problemă;
 * `EXTERNAL_MODULE_EVENT` — eveniment primit de la un alt sub-proiect.
+
+Există și un canal public **`/ws/public`** care transportă doar `SCHEDULE_DELAY` și `SCHEDULE_UPDATED` (programul și delay-urile), fără date CCTV/AI/feedback.
 
 ---
 

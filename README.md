@@ -119,7 +119,7 @@ Open:
 - `http://localhost:3000/` — attendee site
 - `http://localhost:3000/harta` — public festival map
 - `http://localhost:3000/live-lyrics` — attendee live lyrics
-- `http://localhost:3000/ops` — organizer dashboard, music queue, and Crowd Intelligence
+- `http://localhost:3000/ops` — organizer dashboard, music queue, live feedback, and Crowd Intelligence
 
 ### Enable full Live Lyrics transcription and translation
 

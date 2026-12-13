@@ -29,15 +29,15 @@ Verifică `git status --short --branch` și `git branch --all` înainte de updat
 
 - `desktop-web/`: Next.js App Router, React, TypeScript. Pagina publică și panoul de organizatori sunt aici.
 - `desktop-web/src/app/ops/page.tsx`: compune panoul operatorilor și deține starea comună pentru ferestrele existente.
-- `desktop-web/src/components/windows/`: ferestrele CCTV, heatmap, alerte AI, CMS etc.
+- `desktop-web/src/components/windows/`: ferestrele heatmap, alerte AI, feedback live, CMS etc.
 - `desktop-web/src/lib/api.ts`: client REST al backend-ului principal.
 - `desktop-web/src/lib/useOpsSocket.ts`: clientul WebSocket existent pentru `/ws/ops`.
 - `desktop-web/src/types/festival.ts`: tipuri comune pentru datele aplicației.
-- `backend/app/`: API FastAPI principal, persistență, WebSocket `/ws/ops`, CCTV și analiză AI existente.
+- `backend/app/`: API FastAPI principal, persistență, WebSocket `/ws/ops` (+ `/ws/public` pentru program), analiză AI și feedback existente.
 - `shared/contracts.json`: contracte de integrare existente; verifică-l înainte de a inventa un contract comun nou.
 - `desktop-web/.env.example` și `backend/.env.example`: exemple de configurare. Nu copia valori secrete și nu modifica fișiere `.env` locale.
 
-Frontend-ul se conectează deja la backend-ul principal pe `NEXT_PUBLIC_API_URL` (implicit portul 8000) și `NEXT_PUBLIC_WS_URL` (`/ws/ops`). `ops/page.tsx` încarcă date CMS, heatmap, camere și alerte; fereastra CCTV interoghează API-ul principal. Păstrează aceste contracte funcționale.
+Frontend-ul se conectează deja la backend-ul principal pe `NEXT_PUBLIC_API_URL` (implicit portul 8000) și `NEXT_PUBLIC_WS_URL` (`/ws/ops`). `ops/page.tsx` încarcă date CMS, heatmap, feedback și alerte; ferestrele interoghează API-ul principal. Păstrează aceste contracte funcționale. Fereastra CCTV a fost eliminată; imaginile/video-urile vin doar din serviciul FCI separat.
 
 ### 2. Live Music Translation — `live-music-translation/`
 
@@ -70,9 +70,9 @@ Contractul API FCI din cod/README include. Pentru evitarea conflictului cu backe
 
 - REST: `http://localhost:8001/api/health`, `http://localhost:8001/api/cameras`, `http://localhost:8001/api/cameras/{id}/frame`, `http://localhost:8001/api/cameras/{id}/detections`, `http://localhost:8001/api/telemetry`.
 - WebSocket: `ws://localhost:8001/ws/telemetry` (poate primi `tracks=true`).
-- În acest serviciu, payload-urile și coordonatele sunt specifice FCI. Nu le confunda cu tipurile API pentru CCTV din webapp-ul principal.
+- În acest serviciu, payload-urile și coordonatele sunt specifice FCI. Nu le confunda cu tipurile API ale webapp-ului principal.
 
-Webapp-ul are deja implementări CCTV/AI proprii în `webapp/beach-please-ops/backend/app/` și contracte existente în `/api/v1/cctv` și `/ws/ops`. Agentul trebuie să păstreze aceste funcții și să explice explicit dacă noua UI folosește un serviciu FCI separat sau un adaptor aprobat. Nu suprascrie rutele/tipurile existente și nu adăuga dependențe YOLO/PyTorch/OpenCV în backend-ul principal doar pentru a simplifica integrarea.
+Webapp-ul principal nu mai are implementări CCTV proprii (fereastra CCTV și `/api/v1/cctv` au fost eliminate); camera video vine exclusiv din serviciul FCI, afișat în `/ops` → Crowd Intelligence. Nu adăuga dependențe YOLO/PyTorch/OpenCV în backend-ul principal doar pentru a simplifica integrarea.
 
 ## Recomandări pentru interfața unificată
 
