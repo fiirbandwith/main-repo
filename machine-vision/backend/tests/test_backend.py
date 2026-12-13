@@ -109,6 +109,30 @@ def test_telemetry_exposes_canonical_camera_and_person_coordinates():
         assert telemetry["camera_results"]["CAM-02"]["tracks"][0]["bbox"] == [300, 300, 310, 340]
 
 
+def test_tracking_reports_motion_trajectories_and_pressure_points():
+    with tempfile.TemporaryDirectory() as tmp:
+        client, store = make_client(tmp)
+        store.update_settings(store.settings.model_copy(update={"density_threshold": 0.1}))
+        detections = [{"bbox": [300, 300, 310, 340], "score": 0.9} for _ in range(20)]
+
+        assert store.ingest("CAM-02", detections, media_time=1.0, rev=1)
+        first_ids = {point["track_id"] for point in store.telemetry["points_2d"]}
+        assert len(first_ids) == 20
+
+        moved = [{"bbox": [303, 300, 313, 340], "score": 0.9} for _ in range(20)]
+        assert store.ingest("CAM-02", moved, media_time=2.0, rev=1)
+        telemetry = client.get("/api/telemetry").json()
+
+        assert {point["track_id"] for point in telemetry["points_2d"]} == first_ids
+        assert telemetry["tracked_people_count"] == 20
+        assert 0 < telemetry["mean_speed_mps"] < 0.6
+        assert len(telemetry["trajectories"]) == 20
+        assert all(len(path["points"]) == 2 for path in telemetry["trajectories"])
+        assert telemetry["trajectories"][0]["direction_deg"] is not None
+        assert telemetry["pressure_points"]
+        assert any(alert["type"] == "CROWD_PRESSURE" for alert in telemetry["alerts"])
+
+
 def test_alignment_recovers_known_camera():
     with tempfile.TemporaryDirectory() as tmp:
         client, store = make_client(tmp)

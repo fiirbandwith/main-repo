@@ -210,6 +210,20 @@ Agregare Globală (server, `pipeline.py` → `aggregate`) & Randare Heatmap (bro
 
 Serverul agregă detecțiile proiectate ale camerelor active în telemetria globală. În browser, heatmap-ul însumează detecțiile din jurul fiecărei celule, apoi netezește contururile printr-un filtru Gaussian separabil. Culorile folosesc maximul global al cadrului și o referință minimă de 12 detecții pentru capătul roșu al paletei.
 
+### Urmărirea mișcării și punctele de presiune
+
+FCI asociază detecțiile valide din cadre succesive ale aceleiași camere prin distanța proiectată
+pe harta canonică. ID-urile sunt efemere, iar fiecare punct raportează `speed_mps` și
+`direction_deg` (azimut în grade, nord = 0°, sens orar). `trajectories` păstrează până la opt
+poziții recente pentru fiecare persoană urmărită; urmele dispar după ce track-ul nu mai este
+detectat în cadre succesive. `tracked_people_count` și `mean_speed_mps` rezumă măsurătorile de
+mișcare valide.
+
+`pressure_points` marchează celulele dense în care deplasarea este lentă sau direcțiile sunt
+opuse/convergente. Alertele `CROWD_PRESSURE` se emit doar când densitatea locală atinge pragul
+configurat. Acestea sunt indicii vizuale pentru verificarea operatorului, nu măsurători ale
+presiunii fizice din mulțime. Webapp-ul afișează traiectoriile și celulele pe harta live.
+
 ### Exemplu de telemetrie globală
 
 Exemplul include un singur punct reprezentativ din lista de detecții.
@@ -245,14 +259,40 @@ Exemplul include un singur punct reprezentativ din lista de detecții.
   ],
   "total_people_in_bounds": 48,
   "excluded_out_of_fov": 12,
+  "tracked_people_count": 41,
+  "mean_speed_mps": 0.72,
   "max_density_sqm": 1.32,
   "points_2d": [
     {
       "id": "CAM-02-14",
+      "track_id": 14,
       "camera_id": "CAM-02",
       "x": 425.0,
       "y": 350.0,
-      "dwell_sec": 11.4
+      "dwell_sec": 11.4,
+      "speed_mps": 0.72,
+      "direction_deg": 92.4
+    }
+  ],
+  "trajectories": [
+    {
+      "id": "CAM-02-14",
+      "track_id": 14,
+      "camera_id": "CAM-02",
+      "points": [[423.2, 350.5], [425.0, 350.0]],
+      "speed_mps": 0.72,
+      "direction_deg": 92.4
+    }
+  ],
+  "pressure_points": [
+    {
+      "x": 430,
+      "y": 355,
+      "density_sqm": 1.4,
+      "mean_speed_mps": 0.28,
+      "direction_deg": null,
+      "level": "MODERATE",
+      "reason": "flux lent"
     }
   ],
   "queues": [

@@ -28,8 +28,36 @@ export interface FciTelemetry {
   active_cameras_count: number;
   total_people_in_bounds: number;
   excluded_out_of_fov: number;
+  tracked_people_count?: number;
+  mean_speed_mps?: number | null;
   max_density_sqm: number;
-  points_2d: Array<{ id: string; camera_id: string; x: number; y: number; dwell_sec: number }>;
+  points_2d: Array<{
+    id: string;
+    track_id: number;
+    camera_id: string;
+    x: number;
+    y: number;
+    dwell_sec: number;
+    speed_mps: number | null;
+    direction_deg: number | null;
+  }>;
+  trajectories?: Array<{
+    id: string;
+    track_id: number;
+    camera_id: string;
+    points: Array<[number, number]>;
+    speed_mps: number | null;
+    direction_deg: number | null;
+  }>;
+  pressure_points?: Array<{
+    x: number;
+    y: number;
+    density_sqm: number;
+    mean_speed_mps: number;
+    direction_deg: number | null;
+    level: "MODERATE" | "HIGH";
+    reason: string;
+  }>;
   cameras_summary: Array<{
     camera_id: string;
     name: string;
