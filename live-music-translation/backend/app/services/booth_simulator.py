@@ -114,6 +114,7 @@ class BoothStage:
         self.filename = ""
         self.playback_speed = 1.0
         self.is_playing = False
+        self._wall_start = 0.0
 
         self.current_track: Optional[TrackInfo] = None
         self.recent_segments: deque = deque(maxlen=MAX_RECENT_SEGMENTS)
@@ -135,6 +136,18 @@ class BoothStage:
         frame_count = self.audio.shape[-1]
         return frame_count / self.sr
 
+    @property
+    def position_sec(self) -> float:
+        """Where the live playhead is now, so listeners can join in sync."""
+        if not self.is_playing:
+            return 0.0
+        elapsed = (time.monotonic() - self._wall_start) * self.playback_speed
+        return min(elapsed, self.duration_sec)
+
+    @property
+    def file_bytes(self) -> Optional[bytes]:
+        return self._file_bytes
+
     # ------------------------------------------------------------------
     async def start(
         self,
@@ -151,6 +164,7 @@ class BoothStage:
         self.filename = filename
         self.playback_speed = max(0.25, min(playback_speed, 4.0))
         self.is_playing = True
+        self._wall_start = time.monotonic()
         self.current_track = None
         self.recent_segments.clear()
         self._prev_lines.clear()
@@ -253,7 +267,6 @@ class BoothStage:
             self.stage_id, self.filename, total, self.playback_speed,
         )
         await self._status("playing", f"Now streaming {self.filename}")
-        self._wall_start = time.monotonic()
         try:
             if self._id_task:
                 await self._id_task
@@ -550,6 +563,8 @@ class BoothManager:
         if stage is None:
             return False
         await stage.stop()
+        # A manual stop cancels the run loop, so listeners are told here.
+        await stage._status("stopped", "Stream stopped")
         return True
 
     def get_stage(self, stage_id: str) -> Optional[BoothStage]:

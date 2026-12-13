@@ -27,6 +27,13 @@ When mounting the Stage Live Lyrics component:
   show `raw_transcript`.
 - `detected_language`: ISO 639-1 code, or `und` when unknown.
 
+## Optional Music (in sync with the lyrics)
+Off by default. When the attendee turns it on, and again on every `stage_status` `playing` event:
+1. `GET /api/v1/booth/audio?stage_id=<id>` returns the file being streamed (404 if nothing plays).
+2. Once it is loaded, read `position_sec` and `playback_speed` from `/state`, seek there and play.
+
+Pause on `stopped`. A `playing` event is a new stream: clear the seen `segment_id`s.
+
 ## 4. Track Transitions
 When a `track_detected` event arrives with a new `payload.track_id`:
 - Update the Now Playing header (title, artist, cover art, source badge).
@@ -81,6 +88,7 @@ When `stage_status` has `payload.state === "instrumental"`:
 | POST | `/api/v1/booth/simulate` | Upload `.wav`/`.mp3` (multipart: `file`, `stage_id`, `playback_speed`) and start streaming |
 | POST | `/api/v1/booth/stop` | Stop playback (`{"stage_id": "..."}`) |
 | GET | `/api/v1/booth/state?stage_id=...` | Hydrate UI state + component health |
+| GET | `/api/v1/booth/audio?stage_id=...` | Audio of the current stream |
 | GET | `/healthz` | Liveness probe |
 
 Full machine-readable contract: [`openapi.json`](./openapi.json).

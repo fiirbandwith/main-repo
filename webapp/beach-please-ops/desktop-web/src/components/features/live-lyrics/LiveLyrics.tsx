@@ -24,6 +24,8 @@ type Segment = {
 
 type BoothState = {
   is_playing: boolean;
+  position_sec: number;
+  playback_speed: number;
   current_track: Track | null;
   recent_segments: Segment[];
   health: { llama_server: string; whisper: string; uvr: string };
@@ -45,7 +47,63 @@ export default function LiveLyrics() {
   const [stageState, setStageState] = useState("stopped");
   const [health, setHealth] = useState<BoothState["health"] | null>(null);
   const [stageId, setStageId] = useState("main-stage");
+  const [musicOn, setMusicOn] = useState(false);
+  const [musicNote, setMusicNote] = useState("");
+  const [streamKey, setStreamKey] = useState(0);
   const seen = useRef(new Set<string>());
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  // Optional music: load the stage's audio and jump to where the live playhead is now.
+  // Runs again for every new stream, reconnect or stage change.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !musicOn) return;
+    let disposed = false;
+    let url = "";
+    const query = `stage_id=${encodeURIComponent(stageId)}`;
+    setMusicNote("Se încarcă muzica…");
+
+    const load = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/v1/booth/audio?${query}`, { cache: "no-store" });
+        if (!response.ok) {
+          if (!disposed) setMusicNote("Muzica pornește când începe transmisia.");
+          return;
+        }
+        const blob = await response.blob();
+        if (disposed) return;
+        url = URL.createObjectURL(blob);
+        audio.onloadedmetadata = async () => {
+          try {
+            // Asked only now, so the download time does not put the music behind.
+            const stateResponse = await fetch(`${API_BASE}/api/v1/booth/state?${query}`, { cache: "no-store" });
+            const state = (await stateResponse.json()) as BoothState;
+            if (disposed || !state.is_playing) return;
+            audio.defaultPlaybackRate = audio.playbackRate = state.playback_speed;
+            audio.currentTime = state.position_sec;
+            await audio.play();
+            setMusicNote("");
+          } catch {
+            if (!disposed) setMusicNote("Redarea nu a pornit. Oprește și pornește din nou muzica.");
+          }
+        };
+        audio.src = url;
+      } catch {
+        if (!disposed) setMusicNote("Muzica nu a putut fi încărcată.");
+      }
+    };
+
+    void load();
+    return () => {
+      disposed = true;
+      audio.onloadedmetadata = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (url) URL.revokeObjectURL(url);
+      setMusicNote("");
+    };
+  }, [musicOn, stageId, streamKey]);
 
   useEffect(() => {
     let disposed = false;
@@ -96,6 +154,7 @@ export default function LiveLyrics() {
       socket.onopen = () => {
         backoff = 1000;
         setConnection("Live");
+        setStreamKey((key) => key + 1);
       };
       socket.onmessage = (message) => {
         if (message.data === "pong") return;
@@ -109,6 +168,15 @@ export default function LiveLyrics() {
             setStageState("playing");
           } else if (event.type === "stage_status") {
             setStageState(event.payload.state);
+            if (event.payload.state === "playing") {
+              // New stream: segment ids restart, so forget the previous one.
+              seen.current.clear();
+              setSegments([]);
+              setTrack(null);
+              setStreamKey((key) => key + 1);
+            } else if (event.payload.state === "stopped") {
+              audioRef.current?.pause();
+            }
           }
         } catch {
           setConnection("Actualizare live invalidă");
@@ -188,6 +256,11 @@ export default function LiveLyrics() {
             <button type="button" aria-pressed={language === "ro"} onClick={() => setLanguage("ro")}>RO</button>
             <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>EN</button>
           </div>
+          <div className="lyrics-language">
+            <button type="button" aria-pressed={musicOn} onClick={() => setMusicOn((on) => !on)}>♫ Muzică</button>
+          </div>
+          {musicNote && <span className="lyrics-connection" role="status">{musicNote}</span>}
+          <audio ref={audioRef} />
         </div>
       </div>
 

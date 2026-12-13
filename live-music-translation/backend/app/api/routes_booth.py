@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -106,6 +106,16 @@ async def stop(req: StopRequest) -> StopResponse:
     return StopResponse(stage_id=req.stage_id)
 
 
+@router.get("/audio")
+async def audio(stage_id: str = "main-stage") -> Response:
+    """The file being streamed, for attendees who want to hear it with the lyrics."""
+    stage = booth_manager.get_stage(stage_id)
+    if not (stage and stage.is_playing and stage.file_bytes):
+        raise HTTPException(404, f"Nothing playing on stage '{stage_id}'")
+    wav = stage.filename.lower().endswith(".wav")
+    return Response(stage.file_bytes, media_type="audio/wav" if wav else "audio/mpeg")
+
+
 @router.get("/state", response_model=BoothStateResponse)
 async def state(stage_id: str = "main-stage") -> BoothStateResponse:
     """Hydrate UI state when an attendee opens the page mid-song."""
@@ -121,6 +131,8 @@ async def state(stage_id: str = "main-stage") -> BoothStateResponse:
     return BoothStateResponse(
         stage_id=stage_id,
         is_playing=bool(stage and stage.is_playing),
+        position_sec=round(stage.position_sec, 3) if stage else 0.0,
+        playback_speed=stage.playback_speed if stage else 1.0,
         current_track=stage.current_track if stage else None,
         recent_segments=list(stage.recent_segments) if stage else [],
         health=health,

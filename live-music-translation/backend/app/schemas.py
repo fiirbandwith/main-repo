@@ -66,6 +66,8 @@ class StopResponse(BaseModel):
 class BoothStateResponse(BaseModel):
     stage_id: str
     is_playing: bool
+    position_sec: float = 0.0
+    playback_speed: float = 1.0
     current_track: Optional[TrackInfo] = None
     recent_segments: List[LyricSegment] = Field(default_factory=list)
     health: HealthStatus = Field(default_factory=HealthStatus)
