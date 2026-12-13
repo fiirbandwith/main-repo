@@ -1,0 +1,138 @@
+# Funcționalități Lipsă / Parțial Implementate
+
+> Analiza gap-urilor între lista de funcționalități țintă a proiectului BEACH, PLEASE!
+> (cele 11 funcționalități AI + GPS) și starea actuală din repository.
+>
+> Legende: 🟢 Implementat · 🟡 Parțial · 🔴 Lipsă
+> Data analizei: 2026-12-13
+
+## Sumar
+
+| # | Funcționalitate | Status | Componentă vizată |
+|---|---|---|---|
+| 1 | Queue Intelligence (AI) | 🟡 Parțial | `machine-vision/` |
+| 2 | AI Crowd Density Tracking | 🟡 Parțial | `machine-vision/` |
+| 3 | Live Festival Heatmap (Command Center) | 🟡 Parțial | `machine-vision/` + `webapp/` |
+| 4 | Crowd Control automat și predictiv | 🔴 Aproape absent | `machine-vision/` + `webapp/` |
+| 5 | Line-up inteligent (overlap + delay) | 🔴 Lipsește | `webapp/` |
+| 6 | Live Lyrics Translation & Artist Lore | 🟡 Parțial | `live-music-translation/` |
+| 7 | Social Line-up Sharing | 🔴 Lipsește | `webapp/` |
+| 8 | Alerte automate la anomalii în mulțime | 🟡 Parțial | `machine-vision/` |
+| 9 | Buton SOS cu geolocalizare precisă | 🔴 Lipsește | `webapp/mobile-app/` |
+| 10 | Click & Collect (Food Court & Merch) | 🔴 Lipsește | `webapp/` |
+| 11 | Feedback Live (Pulse & Quality Check) | 🔴 Lipsește | `webapp/` |
+
+## Detalii
+
+### 1. Queue Intelligence — 🟡 Parțial
+
+**Există:** numărarea persoanelor în ROI-uri trase de operator în fața tejghelelor și estimarea
+timpului de așteptare cu formula `T = N / R` (pipeline-ul FCI, `machine-vision/backend/fci/pipeline.py`).
+
+**Lipsește:**
+- Rata de servire este fixă (4,5 pers/min, `service_rate_per_min`); lipsește estimarea dinamică a
+  vitezei reale de procesare la tejghea din fluxul video.
+- Expunerea către **participanți** în aplicație (ex: „Bar Nord — 2 min, Bar Mainstage — 18 min");
+  datele există doar în telemetria FCI / panoul de organizatori.
+
+### 2. AI Crowd Density Tracking — 🟡 Parțial
+
+**Există:** calculul densității pe metru pătrat (celule nominale 5×5 m) din detecțiile proiectate
+pe harta canonică, în timp real.
+
+**Lipsește:**
+- Viteza de deplasare a mulțimii (tracking de traiectorii pe parcursul mai multor cadre).
+- Direcția de deplasare și identificarea punctelor de presiune (bottlenecks) pe fluxuri.
+
+### 3. Live Festival Heatmap (Command Center & Analytics) — 🟡 Parțial
+
+**Există:** heatmap termic global continuu (Float32 + Gaussian blur), agregare multi-cameră live,
+dwell time în dreptul zonelor/comercialelor, integrare în `/ops` → Crowd Intelligence.
+
+**Lipsește:**
+- Dashboard-uri dedicate pe roluri: **Securitate & Intervenție**, **Producție Media & Cameramani**
+  (indicarea zonei cu energie maximă), **Sponsori & Activări Comerciale**.
+- Rapoarte post-eveniment bazate pe trafic pietonal și dwell time la standurile partenere.
+
+### 4. Crowd Control automat și predictiv — 🔴 Aproape absent
+
+**Există:** doar afișarea de recomandări pentru operator când densitatea atinge pragul configurat
+sau așteptarea la coadă depășește ~8 minute (`crowd_advisor` în webapp + alerte FCI).
+
+**Lipsește (complet):**
+- **Nudging către participanți:** notificări push cu rute ocolitoare pe hartă și oferte flash
+  (ex: „15% reducere la Barul de Est în următoarele 15 minute”) pentru dispersarea mulțimilor.
+- **Control operațional:** alertarea echipele de la porți pentru deschiderea culoarelor suplimentare
+  cu 15–20 de minute înainte de un val estimat de oameni (predictie pe baza tendințelor FCI).
+
+### 5. Line-up inteligent cu overlap & delay — 🔴 Lipsește
+
+**Există:** doar CMS-ul de program al concertelor (fereastra „Program Concerte” din `/ops`).
+
+**Lipsește (complet):**
+- Selectarea artiștilor favoriți și construirea programului personalizat.
+- Detectarea conflictelor de suprapunere și propunerea unui interval optim
+  (ex: „primele 30 min la Scena A, apoi la Scena B”).
+- Actualizarea orei din dashboard de către organizator + notificare instantanee către toți
+  utilizatorii care au artistul în listă la un delay.
+
+### 6. Live Lyrics Translation & Artist Lore — 🟡 Parțial
+
+**Există:** pipeline complet de versuri live EN/RO (identificare Shazam/LRCLIB, UVR, faster-whisper,
+traducere LLM local cu fallback Argos), pipeline look-ahead optimizat, coadă muzicală partajată,
+pagina publică `/live-lyrics` cu redare audio sincronizată.
+
+**Lipsește:**
+- **Artist Lore:** informații scurte și captivante despre artist, povestea piesei, discografie,
+  afișate langă versurile live.
+
+### 7. Social Line-up Sharing — 🔴 Lipsește
+
+**Lipsește (complet):**
+- Partajarea programului personalizat prin link sau cod QR.
+- Suprapunerea programelor grupului și evidențierea momentelor în care toată gasca e la aceeași
+  scenă, respectiv unde se despart.
+
+### 8. Alerte automate la anomalii în mulțime — 🟡 Parțial
+
+**Există:** detecția posibilei căderi pe baza proporțiilor casetelor YOLO (posturi orizontale);
+incidentul poate fi marcat manual pe hartă în demo.
+
+**Lipsește:**
+- Detectarea altercațiilor și a presiunii critice la gardurile de protecție.
+- Marcare **automată** a incidentului în timp real pe harta din Command Center
+  (acum: doar detecție + declanșare manuală).
+
+### 9. Buton SOS cu geolocalizare precisă — 🔴 Lipsește
+
+**Lipsește (complet):**
+- Buton de urgență cu un singur gest, în aplicația mobilă (`webapp/beach-please-ops/mobile-app/`).
+- Transmitem coordonelor exacte (sector, scenă, cel mai apropiat stalp numerotat) către dispecerat
+  și echipa medicală.
+- Fallback pentru internet mobil slab: rețeaua Wi-Fi locală a festivalului sau generare automată
+  de SMS pre-completat cu coordonatele GPS.
+
+### 10. Click & Collect pentru Food Court și Merch — 🔴 Lipsește
+
+**Lipsește (complet):**
+- Comandă și plată din aplicație pentru mâncare, băuturi și merchandise.
+- Notificare + cod QR unic la finalizarea comenzii.
+- Ghiseu expres dedicat (Fast Lane) în panoul de organizatori pentru ridicare.
+
+### 11. Feedback Live al Festivalului (Pulse & Quality Check) — 🔴 Lipsește
+
+**Lipsește (complet):**
+- Buton rapid de feedback cu categorii predefinite (Audio/Sunet, Curățăenie toalete,
+  Temperatură/Ventilație, Atitudine staff, Sugestie generală) și rating 1–5 stele.
+- Atașarea automată a locației utilizatorului (scenă/zonă).
+- Barometru live în Command Center + alertă instantanee către inginerii de sunet când mai mulți
+  participanți raportează aceeași problemă la aceeași scenă.
+
+## Prioritate sugerată pentru demo
+
+1. **#5 Line-up inteligent** — funcție vizibilă publicului, folosește datele CMS existente.
+2. **#9 Buton SOS** — impact maxim (siguranță), bazat pe GPS/geolocalizare deja disponibile.
+3. **#10 Click & Collect** — valoare comercială demonstrabilă.
+4. **#7 Social Line-up Sharing** — complet nou, dar simplu (link/QR + suprapunere).
+5. Completările de la #1–#4 și #8 — datele FCI există deja, trebuie doar expuse către
+   participanți și făcute predictive/automate.
