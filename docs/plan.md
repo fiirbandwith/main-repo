@@ -1,5 +1,7 @@
 # Plan: Feature #5 — Smart Line-up (favorites, overlap & delay)
 
+> **Status (2026-12-13):** Phases 1–4 are implemented and Phase 5's self-check script is written. **Nothing has been run** (no lint, build, self-check or backend): that happens on another PC, see "Phase 5".
+
 Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base commit `2995439` on `main`.
 
 ## Goal
@@ -63,7 +65,26 @@ New module `desktop-web/src/components/features/smart-lineup/`:
 - `ScheduleSection`: a star toggle per row, rows keyed by `id`, and delay badges. Becomes live through the hook.
 - `page.tsx` + `navigation.ts`: add a "Line-up-ul meu" section and a nav item. These are shared files, so this branch is their only owner while it is open.
 
-### Phase 5: Verification & handoff
+### Phase 5: Verification & handoff — SCRIPT WRITTEN, CHECKS NOT RUN
+
+**READY_FOR_MANUAL_TEST.** On the PC with the backend, from `webapp/beach-please-ops/`:
+
+```powershell
+cd backend; pip install -r requirements.txt; python run.py
+```
+```powershell
+cd desktop-web; npm install; npm run lint; npm run build; npm run dev
+```
+```powershell
+cd desktop-web; node --experimental-strip-types src/components/features/smart-lineup/lineup.check.mjs
+```
+
+No new environment variables: `/ws/public` is derived from `NEXT_PUBLIC_WS_URL` (default `ws://localhost:8000/ws/ops`).
+Note: browser tabs share `localStorage`, so the "tab without the favorite" below must be a private window or another browser.
+The delay endpoint, like the existing `PUT /api/v1/cms`, has no authentication.
+
+Checks:
+
 - `npm run lint` and `npm run build` in `desktop-web`.
 - Small self-check script for `lineup.ts` (overlap, containment, after-midnight, same stage, 3-way). The repo has no test runner, so don't add a framework just for this.
 - Run the main backend locally if its deps install: `GET /api/festival` returns ids and durations; the delay endpoint sends `SCHEDULE_DELAY` on `/ws/public`. Two browser tabs: star a set in tab A, announce a delay in `/ops`, and tab A gets the toast while a tab without the favorite gets nothing.
