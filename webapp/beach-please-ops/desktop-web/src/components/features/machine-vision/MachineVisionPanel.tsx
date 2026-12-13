@@ -613,6 +613,11 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
           <div className="feature-row">
             <span>{telemetry?.total_people_in_bounds ?? "—"} persoane în acoperire</span>
             <span>{telemetry?.max_density_sqm?.toFixed(2) ?? "—"} pers/m² maxim</span>
+            <span>
+              Viteză medie: {telemetry?.mean_speed_mps == null ? "—" : `${telemetry.mean_speed_mps.toFixed(2)} m/s`}
+              {telemetry?.tracked_people_count ? ` · ${telemetry.tracked_people_count} urmărite` : ""}
+            </span>
+            <span>{telemetry?.pressure_points?.length ?? 0} puncte de presiune estimate</span>
             <span>{cameras.length} camere configurate</span>
           </div>
 
@@ -714,6 +719,15 @@ export default function MachineVisionPanel({ hidden = false }: { hidden?: boolea
             <div className="feature-list-item" key={queue.zone_id}>
               <strong>{queue.zone_id}</strong>
               <span>{queue.count} persoane · ~{queue.est_wait_min.toFixed(1)} min</span>
+            </div>
+          ))}
+          {(telemetry?.pressure_points ?? []).slice(0, 5).map((point, index) => (
+            <div className="feature-list-item" key={`${point.x}-${point.y}-${index}`}>
+              <strong>{point.level}: flux aglomerat · {point.density_sqm.toFixed(1)} pers/m²</strong>
+              <span>
+                {point.reason} · viteză medie {point.mean_speed_mps.toFixed(2)} m/s
+                {point.direction_deg == null ? "" : ` · direcție ${point.direction_deg.toFixed(0)}°`}
+              </span>
             </div>
           ))}
           {telemetry?.alerts.map((alert, index) => (

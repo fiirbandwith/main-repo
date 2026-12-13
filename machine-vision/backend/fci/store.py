@@ -1,6 +1,7 @@
 """Configurația camerelor și a festivalului, starea de rulare și salvarea pe disc."""
 import json
 import os
+import time
 from pathlib import Path
 from typing import Annotated, Literal, Optional
 
@@ -186,7 +187,8 @@ class Store:
         tmp.replace(self.path)  # scriere atomică: un crash nu lasă fișierul pe jumătate
 
     def run(self, cam_id):
-        return self.runs.setdefault(cam_id, {"dwell": {}, "raw": None, "result": None, "last_media_time": None, "rev": -1,
+        return self.runs.setdefault(cam_id, {"dwell": {}, "active_tracks": {}, "next_track_id": 1,
+                                             "raw": None, "result": None, "last_media_time": None, "last_received_at": None, "rev": -1,
                                              "analyzed_media_time": None, "detector_mode": None, "inference_ms": None,
                                              "detector_stats": None, "error": None})
 
@@ -238,13 +240,20 @@ class Store:
         if rev < run["rev"]:
             return False
         if rev > run["rev"]:
-            run.update(dwell={}, last_media_time=None, rev=rev)
+            run.update(dwell={}, active_tracks={}, next_track_id=1, last_media_time=None, last_received_at=None, rev=rev)
         prev = run["last_media_time"]
         if prev is not None and media_time is not None and media_time < prev:
-            run["dwell"] = {}  # videoclipul a reluat de la început
-        dt = media_time - prev if prev is not None and media_time is not None and media_time > prev else 0.0
+            run.update(dwell={}, active_tracks={}, next_track_id=1)  # videoclipul a reluat de la început
+        received_at = time.monotonic()
+        if prev is not None and media_time is not None and media_time > prev:
+            dt = media_time - prev
+        elif run["last_received_at"] is not None:
+            dt = received_at - run["last_received_at"]
+        else:
+            dt = 0.0
         run.update(raw=detections, last_media_time=media_time, analyzed_media_time=media_time,
-                   detector_mode=detector_mode, inference_ms=inference_ms, detector_stats=detector_stats, error=None)
+                   last_received_at=received_at, detector_mode=detector_mode, inference_ms=inference_ms,
+                   detector_stats=detector_stats, error=None)
         process_camera(self.cameras[cam_id], run, detections, dt, self.settings.meters_per_map_pixel)
         self.refresh()
         return True

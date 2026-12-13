@@ -11,7 +11,7 @@
 | # | Funcționalitate | Status | Componentă vizată |
 |---|---|---|---|
 | 1 | Queue Intelligence (AI) | 🟡 Parțial | `machine-vision/` |
-| 2 | AI Crowd Density Tracking | 🟡 Parțial | `machine-vision/` |
+| 2 | AI Crowd Density Tracking | 🟢 Implementat | `machine-vision/` + `webapp/` |
 | 3 | Live Festival Heatmap (Command Center) | 🟡 Parțial | `machine-vision/` + `webapp/` |
 | 4 | Crowd Control automat și predictiv | 🔴 Aproape absent | `machine-vision/` + `webapp/` |
 | 5 | Line-up inteligent (overlap + delay) | 🔴 Lipsește | `webapp/` |
@@ -35,14 +35,16 @@ timpului de așteptare cu formula `T = N / R` (pipeline-ul FCI, `machine-vision/
 - Expunerea către **participanți** în aplicație (ex: „Bar Nord — 2 min, Bar Mainstage — 18 min");
   datele există doar în telemetria FCI / panoul de organizatori.
 
-### 2. AI Crowd Density Tracking — 🟡 Parțial
+### 2. AI Crowd Density Tracking — 🟢 Implementat
 
 **Există:** calculul densității pe metru pătrat (celule nominale 5×5 m) din detecțiile proiectate
 pe harta canonică, în timp real.
 
-**Lipsește:**
-- Viteza de deplasare a mulțimii (tracking de traiectorii pe parcursul mai multor cadre).
-- Direcția de deplasare și identificarea punctelor de presiune (bottlenecks) pe fluxuri.
+**Completat:** asocierea detecțiilor între cadre produce ID-uri efemere, viteza și direcția
+de deplasare și trasee scurte. Telemetria FCI expune viteza medie și punctele de presiune estimate
+din densitatea locală și fluxul lent/opozant; panoul webapp desenează traseele și evidențiază
+zonele respective pe harta live. Estimarea este una vizuală și nu măsoară forța fizică exercitată
+de mulțime.
 
 ### 3. Live Festival Heatmap (Command Center & Analytics) — 🟡 Parțial
 

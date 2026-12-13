@@ -85,6 +85,36 @@ function fciFeatureCollections(overlay?: FciMapOverlay) {
       geometry: { type: "Point", coordinates: toCoordinates(point) }
     }))
   };
+  const trajectories: FeatureCollection<LineString, { speed_mps: number | null }> = {
+    type: "FeatureCollection",
+    features: (telemetry?.trajectories ?? []).flatMap((trajectory) => trajectory.points.length >= 2
+      ? [{
+          type: "Feature" as const,
+          properties: { speed_mps: trajectory.speed_mps },
+          geometry: { type: "LineString" as const, coordinates: trajectory.points.map(([x, y]) => toCoordinates({ x, y })) }
+        }]
+      : [])
+  };
+  const directions: FeatureCollection<Point, { bearing: number }> = {
+    type: "FeatureCollection",
+    features: (telemetry?.points_2d ?? []).flatMap((point) =>
+      point.direction_deg == null || point.speed_mps == null || point.speed_mps <= 0.05
+        ? []
+        : [{
+            type: "Feature" as const,
+            properties: { bearing: point.direction_deg },
+            geometry: { type: "Point" as const, coordinates: toCoordinates(point) }
+          }]
+    )
+  };
+  const pressure: FeatureCollection<Point, { level: string; label: string }> = {
+    type: "FeatureCollection",
+    features: (telemetry?.pressure_points ?? []).map((point) => ({
+      type: "Feature",
+      properties: { level: point.level, label: `Presiune · ${point.density_sqm.toFixed(1)} pers/m²` },
+      geometry: { type: "Point", coordinates: toCoordinates(point) }
+    }))
+  };
   const cameras: FeatureCollection<Point, { weight: number; kind: string; label: string }> = {
     type: "FeatureCollection",
     features: (overlay?.cameras ?? []).flatMap((camera) => camera.map_position
@@ -153,7 +183,7 @@ function fciFeatureCollections(overlay?: FciMapOverlay) {
     type: "FeatureCollection",
     features: pendingFeatures
   };
-  return { people, cameras, fov, queues, align, pending };
+  return { people, trajectories, directions, pressure, cameras, fov, queues, align, pending };
 }
 
 const zoneFeatures: FeatureCollection<
@@ -492,6 +522,28 @@ export default function FestivalMap({
             "circle-opacity": 0.8
           }
         });
+        map.addSource("fci-trajectories", { type: "geojson", data: fci.trajectories });
+        map.addLayer({
+          id: "fci-trajectory-lines",
+          type: "line",
+          source: "fci-trajectories",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#22d3ee", "line-width": 2.5, "line-opacity": 0.85 }
+        });
+        map.addSource("fci-directions", { type: "geojson", data: fci.directions });
+        map.addLayer({
+          id: "fci-direction-arrows",
+          type: "symbol",
+          source: "fci-directions",
+          layout: {
+            "text-field": "▲",
+            "text-size": 12,
+            "text-rotate": ["get", "bearing"],
+            "text-rotation-alignment": "map",
+            "text-allow-overlap": true
+          },
+          paint: { "text-color": "#22d3ee", "text-halo-color": "#0f172a", "text-halo-width": 1.5 }
+        });
         map.addSource("fci-fov", { type: "geojson", data: fci.fov });
         map.addLayer({
           id: "fci-fov-fill",
@@ -542,6 +594,25 @@ export default function FestivalMap({
           source: "fci-queues",
           layout: { "text-field": ["get", "label"], "text-size": 10, "text-offset": [0, 1.4] },
           paint: { "text-color": "#fff7ed", "text-halo-color": "#161614", "text-halo-width": 1 }
+        });
+        map.addSource("fci-pressure", { type: "geojson", data: fci.pressure });
+        map.addLayer({
+          id: "fci-pressure-points",
+          type: "circle",
+          source: "fci-pressure",
+          paint: {
+            "circle-radius": 9,
+            "circle-color": ["match", ["get", "level"], "HIGH", "#f43f5e", "#fbbf24"],
+            "circle-stroke-color": "#fff",
+            "circle-stroke-width": 2
+          }
+        });
+        map.addLayer({
+          id: "fci-pressure-labels",
+          type: "symbol",
+          source: "fci-pressure",
+          layout: { "text-field": ["get", "label"], "text-size": 10, "text-offset": [0, 1.5] },
+          paint: { "text-color": "#fff", "text-halo-color": "#161614", "text-halo-width": 1.5 }
         });
         // Coverage polygon while it is being drawn (before "Salvează FOV").
         map.addSource("fci-pending", { type: "geojson", data: fci.pending });
@@ -664,12 +735,18 @@ export default function FestivalMap({
     if (!map) return;
     const data = fciFeatureCollections(machineVision);
     const people = map.getSource("fci-people") as GeoJSONSource | undefined;
+    const trajectories = map.getSource("fci-trajectories") as GeoJSONSource | undefined;
+    const directions = map.getSource("fci-directions") as GeoJSONSource | undefined;
+    const pressure = map.getSource("fci-pressure") as GeoJSONSource | undefined;
     const cameras = map.getSource("fci-cameras") as GeoJSONSource | undefined;
     const fov = map.getSource("fci-fov") as GeoJSONSource | undefined;
     const queues = map.getSource("fci-queues") as GeoJSONSource | undefined;
     const align = map.getSource("fci-align") as GeoJSONSource | undefined;
     const pending = map.getSource("fci-pending") as GeoJSONSource | undefined;
     people?.setData(data.people);
+    trajectories?.setData(data.trajectories);
+    directions?.setData(data.directions);
+    pressure?.setData(data.pressure);
     (map.getSource("fci-density") as GeoJSONSource | undefined)?.setData(densityCells(machineVision));
     if (map.getLayer("fci-heatmap")) {
       map.setPaintProperty("fci-heatmap", "heatmap-radius", densityRadius(map, machineVision?.metersPerMapPixel));
