@@ -279,21 +279,25 @@ function addStudioLayers(map: MapLibreMap) {
 /**
  * Density heatmap in persons/m², computed like FCI does it: people are counted
  * in 5×5 m cells (at the FCI map scale) and each cell becomes one heatmap
- * point weighted density / threshold. With the colour ramp below, a cell at
- * the alert threshold is red, half of it green, at any zoom level.
+ * point weighted sqrt(density / threshold). With the colour ramp below, a cell at
+ * the alert threshold is red, half of it yellow, a quarter green, at any zoom.
  */
 const DENSITY_CELL_M = 5;
-// MapLibre's kernel peaks at ~0.4·weight and neighbouring cells add ~60 %,
-// so a uniform crowd exactly at the threshold reaches heatmap-density ≈ 1.
-const DENSITY_HEATMAP_INTENSITY = 1.55;
+// Kernel radius in density cells: wide enough to blend neighbouring cells into
+// a local average instead of isolated dots.
+const DENSITY_RADIUS_CELLS = 2.5;
+// MapLibre's kernel is 0.399·exp(-4.5·(d/r)²); summed over a uniform grid of
+// cells it gives 0.399·π·r²/4.5 per unit weight, so this intensity makes a
+// uniform crowd with weight w read as heatmap-density ≈ w.
+const DENSITY_HEATMAP_INTENSITY = 1 / (0.399 * Math.PI * DENSITY_RADIUS_CELLS ** 2 / 4.5);
 const DENSITY_HEATMAP_COLOR: ExpressionSpecification = [
   "interpolate", ["linear"], ["heatmap-density"],
   0, "rgba(56,189,248,0)",
-  0.08, "rgba(56,189,248,0.35)",
-  0.3, "#38bdf8",
-  0.55, "#34d399",
-  0.8, "#fbbf24",
-  1, "#f43f5e"
+  0.03, "rgba(56,189,248,0.45)",
+  0.15, "#38bdf8",
+  0.35, "#34d399",
+  0.6, "#fbbf24",
+  0.85, "#f43f5e"
 ];
 
 function densityCellPx(metersPerMapPixel?: number) {
@@ -304,6 +308,7 @@ function densityCellPx(metersPerMapPixel?: number) {
 function densityCells(overlay?: FciMapOverlay): FeatureCollection<Point, { weight: number; density: number }> {
   const points = overlay?.telemetry?.points_2d ?? [];
   const threshold = overlay?.densityThreshold && overlay.densityThreshold > 0 ? overlay.densityThreshold : 3.5;
+  const sensitivity = overlay?.heatmapSensitivity && overlay.heatmapSensitivity > 0 ? overlay.heatmapSensitivity : 1;
   const cellPx = densityCellPx(overlay?.metersPerMapPixel);
   const cellArea = (cellPx * (overlay?.metersPerMapPixel || 0.35)) ** 2;
   const cells = new Map<string, { cx: number; cy: number; count: number }>();
@@ -321,19 +326,21 @@ function densityCells(overlay?: FciMapOverlay): FeatureCollection<Point, { weigh
       const density = count / cellArea;
       return {
         type: "Feature",
-        properties: { weight: Math.min(density / threshold, 2), density },
+        // Square root makes lower densities visible; the sensitivity multiplier
+        // (visual only) shifts red below the alert threshold.
+        properties: { weight: Math.min(sensitivity * Math.sqrt(density / threshold), 1.5), density },
         geometry: { type: "Point", coordinates: toCoordinates({ x: (cx + 0.5) * cellPx, y: (cy + 0.5) * cellPx }) }
       };
     })
   };
 }
 
-/** Heatmap radius: about 1.5 density cells, in screen pixels at the current zoom. */
+/** Heatmap radius: DENSITY_RADIUS_CELLS density cells, in screen pixels at the current zoom. */
 function densityRadius(map: MapLibreMap, metersPerMapPixel?: number) {
   const cellPx = densityCellPx(metersPerMapPixel);
   const a = map.project(toCoordinates({ x: 0, y: 0 }) as [number, number]);
   const b = map.project(toCoordinates({ x: cellPx, y: 0 }) as [number, number]);
-  return Math.max(3, Math.hypot(b.x - a.x, b.y - a.y) * 1.5);
+  return Math.max(4, Math.hypot(b.x - a.x, b.y - a.y) * DENSITY_RADIUS_CELLS);
 }
 
 /** Interactive public map rendered from the Festival Map Studio export. */
