@@ -1,7 +1,7 @@
 // Self-check pentru lineup.ts (Node >= 22.6):
 //   node --experimental-strip-types src/components/features/smart-lineup/lineup.check.mjs
 import assert from "node:assert/strict";
-import { detectConflicts, displayStart, suggestSplit, toFestivalMinutes } from "./lineup.ts";
+import { detectConflicts, displayStart, suggestSplit, toFestivalMinutes, withScheduleDefaults } from "./lineup.ts";
 
 const slot = (id, time, durationMin, place, delayMin = 0) => ({ id, title: id, time, durationMin, place, delayMin });
 const ranges = (result) => result.segments.map((s) => [s.item.id, s.from, s.to]);
@@ -30,5 +30,10 @@ assert.equal(suggestSplit(a, slot("d", "21:00", 60, "Beach")), null);
 // Trei seturi: cel lung se suprapune cu ambele următoare.
 const pairs = detectConflicts([slot("C", "23:00", 30, "VIP"), slot("A", "20:00", 240, "Main"), slot("B", "21:00", 60, "Beach")]);
 assert.deepEqual(pairs.map(([x, y]) => x.id + y.id), ["AB", "AC"]);
+
+// Backend vechi: aceleași id-uri ca în backend-ul nou și fără NaN.
+const old = withScheduleDefaults({ time: "17:30", title: "Deschiderea Porților & Warm-Up" });
+assert.equal(old.id, "17-30-deschiderea-portilor-warm-up");
+assert.equal(displayStart(old), "17:30");
 
 console.log("lineup.ts OK");

@@ -57,7 +57,7 @@ export function ProgramWindow({ schedule, onChange, onNotify, onDelay }: Program
 
         <div className="panel-scroll-body">
           {schedule.map((item, idx) => (
-            <div key={item.id} className="compact-item-card">
+            <div key={item.id || idx} className="compact-item-card">
               <div className="compact-item-head">
                 <span>
                   #{idx + 1} • {item.title}
@@ -132,7 +132,7 @@ export function ProgramWindow({ schedule, onChange, onNotify, onDelay }: Program
                   max={600}
                   step={5}
                   className="input-fit"
-                  value={item.durationMin}
+                  value={item.durationMin ?? 60}
                   onChange={(e) => updateField(idx, "durationMin", Math.round(Number(e.target.value)))}
                   onBlur={() =>
                     updateField(idx, "durationMin", Math.min(600, Math.max(5, item.durationMin)))
@@ -140,6 +140,7 @@ export function ProgramWindow({ schedule, onChange, onNotify, onDelay }: Program
                 />
               </div>
 
+              {item.id && (
               <div className="field-stack">
                 <span className="field-label-sm">Întârziere (se anunță imediat)</span>
                 {item.delayMin > 0 && (
@@ -169,6 +170,7 @@ export function ProgramWindow({ schedule, onChange, onNotify, onDelay }: Program
                   </button>
                 </div>
               </div>
+              )}
 
               <div className="field-stack">
                 <label className="field-label-sm">Descriere</label>

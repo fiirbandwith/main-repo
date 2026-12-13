@@ -5,6 +5,25 @@ type Timed = Pick<ScheduleItem, "time" | "durationMin" | "delayMin">;
 
 const NIGHT_END_HOUR = 6;
 
+/**
+ * Un backend vechi nu trimite id, durată sau întârziere. Id-ul se calculează ca în
+ * backend (schemas.py), ca favoritele să rămână valabile după actualizarea lui.
+ */
+export function withScheduleDefaults(item: ScheduleItem): ScheduleItem {
+  const slug = `${item.time}-${item.title}`
+    .normalize("NFKD")
+    .replace(/[^\x00-\x7f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return {
+    ...item,
+    id: item.id || slug,
+    durationMin: item.durationMin ?? 60,
+    delayMin: item.delayMin ?? 0,
+  };
+}
+
 /** Minute de la miezul nopții zilei de festival: 01:45 → 25:45. `null` dacă nu e HH:MM. */
 export function toFestivalMinutes(hhmm: string): number | null {
   const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
