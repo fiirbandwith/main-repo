@@ -8,6 +8,7 @@ import {
   useFciTelemetry,
 } from "@/components/features/machine-vision/useFciTelemetry";
 import DensityThresholdSlider from "@/components/features/machine-vision/DensityThresholdSlider";
+import { useHeatmapSensitivity } from "@/components/features/machine-vision/useHeatmapSensitivity";
 
 interface HeatmapWindowProps {
   zones: HeatmapZone[];
@@ -28,9 +29,10 @@ export function HeatmapWindow({
   const [thresholdError, setThresholdError] = useState<string | null>(null);
   const densityThreshold = settings?.density_threshold;
   const metersPerMapPixel = settings?.meters_per_map_pixel;
+  const [heatmapSensitivity] = useHeatmapSensitivity();
   const machineVision = useMemo(
-    () => ({ telemetry, cameras, densityThreshold, metersPerMapPixel }),
-    [telemetry, cameras, densityThreshold, metersPerMapPixel]
+    () => ({ telemetry, cameras, densityThreshold, metersPerMapPixel, heatmapSensitivity }),
+    [telemetry, cameras, densityThreshold, metersPerMapPixel, heatmapSensitivity]
   );
 
   const sortedZones = [...zones].sort((a, b) => b.density - a.density);

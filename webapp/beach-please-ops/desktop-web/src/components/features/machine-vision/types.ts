@@ -97,4 +97,6 @@ export interface FciMapOverlay {
   densityThreshold?: number;
   /** FCI map scale (metres per canonical map pixel), used for the 5×5 m density cells. */
   metersPerMapPixel?: number;
+  /** Visual heatmap multiplier (1 = red exactly at the threshold). */
+  heatmapSensitivity?: number;
 }
