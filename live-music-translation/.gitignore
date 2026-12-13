@@ -23,3 +23,5 @@ Thumbs.db
 *.log
 smoke_test.wav
 llama_check.txt
+.test_audio/
+test_audio/
