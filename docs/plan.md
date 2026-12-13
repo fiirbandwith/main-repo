@@ -1,119 +1,76 @@
-# Plan: Speed up live-music-translation (window lag + translation latency)
+# Plan: Feature #5 — Smart Line-up (favorites, overlap & delay)
 
-> **Status (2026-12-13):** Phases 1–4 are **implemented**; Phase 5 (manual end-to-end check) is pending.
-> - **Phase 1** (look-ahead processing pipeline) shipped in commit `fe552ef` — `_play_transcribed` is a producer/consumer split bounded by `PROCESS_AHEAD_SEC`; covered by `LookaheadPipelineTests` in `backend/tests/test_pipeline.py`.
-> - **Phase 2** (batch translation per window) is implemented on top: `_process_window` makes one `translator.translate_batch` call per window, retries lines missing from a partial result concurrently via `asyncio.gather`, and keeps Argos/`none` fallback semantics and `translation_source` reporting unchanged; covered by `BatchWindowTranslationTests`.
-> - Full backend suite green: `python -m unittest discover tests` from `live-music-translation/backend` (23 tests, no GPU models needed).
-> - **Phase 3** (bounded identification wait): `_run` waits for `_id_task` at most `ID_WAIT_SEC`; a late synced-lyrics match switches to `_play_synced(from_sec=playhead)` only if no ASR line was emitted yet (the consumer wakes early on `_lrc_ready`); covered by `BoundedIdentificationWaitTests`.
-> - **Phase 4** (docs): `live-music-translation/docs/ARCHITECTURE_AND_PLAN.md` §3 diagram + config knobs table, `IMPROVEMENT_PLAN.md` addendum, `AGENTS.md` `asr` timing note.
-> - Full backend suite: 26 tests green.
-> - **Phase 5 is not yet done** (needs GPU models + llama-server on the target machine).
+Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base commit `2995439` on `main`.
 
-## Problem
+## Goal
 
-For unknown tracks (ASR path — e.g. `test_audio/5GANG - FOCURI (Official Video).mp3` at 1.0x):
+1. Attendees star artists/moments and get a personal line-up.
+2. The app detects overlaps between starred sets and proposes a split
+   (e.g. "first 30 min at Main Stage, then Beach Stage").
+3. Organizers announce a delay from `/ops` → every attendee who starred that set
+   gets an instant notification, and all schedules show the new time.
 
-1. **~10–15 s lyric lag:** `_play_transcribed` in `backend/app/services/booth_simulator.py` only processed a 10 s window *after* the playhead had passed it ("a live feed can only be transcribed after it has been heard"), then added UVR + Whisper + sequential per-line LLM translation on top. Even though the audio is fully decoded in memory.
-2. **Sequential translation:** every ASR line awaited its own `translator.translate_line` LLM call, one at a time, before the next was emitted.
-3. **Startup block (related):** `_run` awaits the whole identification task (Shazam at 0 s, retry at 30 s, 15 s timeout each + LRCLIB) before streaming starts — for unmatched songs playback can stall ~30 s.
+## Branch (do NOT work on `main`)
 
-## Constraints (from user)
+- Create **`feat/smart-lineup`** from the updated `main` (`2995439`). Same naming
+  as the earlier `feat/bounded-id-wait` and `feat/webapp-fci-crowd-map` branches.
+- Use a separate worktree so the `main` checkout stays clean for `Update-Repositories.ps1`:
+  ```powershell
+  git -C C:\Users\stefa\main-repo worktree add C:\Users\stefa\Desktop\main-repo-feat-smart-lineup -b feat/smart-lineup main
+  ```
+- This plan lives in `docs/plan.md` (it replaces the finished live-music-translation plan, still in git history).
+- One commit per phase below; open a PR `feat/smart-lineup → main` at the end. No direct pushes to `main`.
 
-- **No model-quality trade-offs:** keep `beam_size=5`, `word_timestamps=True`, UVR separation, `large-v3-turbo`, llama-server LLM translation.
-- Processing **ahead of the playhead is acceptable** (file-based demo, 1.0x speed).
-- Target test track: `live-music-translation/test_audio/5GANG - FOCURI (Official Video).mp3`.
+## What exists today (the gaps)
 
-## Approach — execution phases
+| Piece | File | Gap for #5 |
+|---|---|---|
+| Schedule model | `backend/app/models/schemas.py` `ScheduleItem`, `desktop-web/src/types/festival.ts`, `src/lib/types.ts` | No `id` (favorites need a stable key), no duration (overlap needs an end), no delay field |
+| Organizer CMS | `components/windows/ProgramWindow.tsx`, `PUT /api/v1/cms` | Whole-document save only; no "announce delay" action |
+| Realtime | `/ws/ops` + `ws/manager.py` | Ops-only channel that also streams CCTV ticks; the public site has no socket |
+| Public schedule | `components/sections/ScheduleSection.tsx`, `GET /api/festival` | Read-only table, keyed by `time` (breaks when two sets share a time) |
+| Storage | Supabase `festival_cms_state.schedule` is `jsonb` | None: new fields fit without a migration |
 
-```mermaid
-graph LR
-  P1[Phase 1: Look-ahead pipeline] --> P2[Phase 2: Batch translation]
-  P3[Phase 3: Bounded ID wait] --> P4[Phase 4: Docs]
-  P2 --> P4
-  P4 --> P5[Phase 5: Manual verification]
-```
+## Phases
 
-### Phase 1 — Look-ahead processing pipeline (main fix) — DONE
+### Phase 1: Data model (backward compatible)
+- `ScheduleItem` (Pydantic + both TS types) gains:
+  - `id: str`: auto-filled for old data (slug of `time+title`, or uuid4) by a validator; the repository persists the ids once on load.
+  - `durationMin: int = 60` (5–600).
+  - `delayMin: int = 0` (0–240).
+- Update `DEFAULT_SEED` (repository.py) and `FESTIVAL_DATA` (lib/data/festival.ts) with ids and durations.
+- Add a shared time helper: festival-night minutes, where times before 06:00 count as the next day (`01:45` → 25:45). `effectiveStart = time + delayMin`, `end = effectiveStart + durationMin`.
 
-**Files:** `booth_simulator.py`, `config.py` · **Depends on:** nothing (foundation for Phase 2)
+### Phase 2: Backend delay flow
+- `POST /api/v1/cms/schedule/{item_id}/delay`, body `{ delayMin, note? }`: updates the item, saves, broadcasts `CMS_UPDATED` on `/ws/ops`, and sends a `SCHEDULE_DELAY` event `{ itemId, title, place, originalTime, newStart, delayMin, note, at }`.
+- `PUT /api/v1/cms`: diff the old and new schedule and send `SCHEDULE_DELAY` for any item whose effective start changed, so editing the time field also notifies.
+- New lightweight **`/ws/public`** (a second `ConnectionManager` instance) that only carries `SCHEDULE_DELAY` and `SCHEDULE_UPDATED` (the schedule only). Public clients never receive CCTV or AI data.
+- Document the endpoint and events in `shared/contracts.json`.
 
-Split `_play_transcribed` into producer/consumer:
+### Phase 3: Organizer UI (`/ops` → Program Concerte)
+- `ProgramWindow`: a "Durată (min)" field, quick delay buttons `+5 / +10 / +15 / +30 / Reset` that call the delay endpoint right away (no Publish needed), a badge showing the original and new time, HH:MM validation, `crypto.randomUUID()` ids for new rows, and React keys by `id`.
+- Toast confirmation through the existing `showToast` in `ops/page.tsx`.
 
-- **Producer task:** walks windows from t=0 as fast as UVR+Whisper allow, but never gets more than `PROCESS_AHEAD_SEC` (new config, default ~20 s) ahead of the playhead. Each processed window's deduped lines (with absolute timestamps) go into an ordered buffer.
-- **Consumer (playhead) loop:** paced like `_play_synced` — emits each buffered line when the playhead reaches its `start_sec`. Lyrics therefore appear **on time**; pipeline latency is hidden behind the lead.
-- **Graceful degradation:** if the GPU falls behind real time, the consumer simply waits for the next buffered line (current behavior, no worse).
-- **Instrumental status:** emitted when the playhead passes a processed window that produced no lines (preserves current UX, just time-shifted).
-- Dedup (`_is_duplicate`, `_last_end`, `_prev_lines`) stays as-is; windows are still processed in order.
-- `latency_ms` keeps reporting true processing time per window.
+### Phase 4: Attendee UI (public site)
+New module `desktop-web/src/components/features/smart-lineup/`:
+- `lineup.ts`: pure functions `toFestivalMinutes`, `effectiveWindow`, `detectConflicts(favorites)`, `suggestSplit(a, b, walkMin)`.
+  - Split rule: in the overlap `[max(startA,startB), min(endA,endB)]`, stay at A until the overlap midpoint, walk (5 min default), then catch the rest of B. If one set fully contains the other, watch the shorter one fully and the rest of the longer one. Same stage plus overlap is a data error: flag it and don't suggest.
+  - For 3+ overlapping favorites: sweep in start order and apply the pairwise rule to each adjacent pair.
+- `useFavorites.ts`: favorite ids in `localStorage` (try/catch; works without it). No accounts.
+- `usePublicSchedule.ts`: starts from the server props, subscribes to `/ws/public` with the same reconnect pattern as `useOpsSocket`, and applies delays live.
+- `MyLineupSection.tsx`: the personal timeline, conflict cards with the suggested split, and delay badges.
+- Notifications: on `SCHEDULE_DELAY`, notify **only if the id is in the user's favorites**. Use an in-page toast always, plus the browser `Notification` API if the user opted in. This meets "notify everyone who has the artist in their list" without storing favorites on the server.
+- `ScheduleSection`: a star toggle per row, rows keyed by `id`, and delay badges. Becomes live through the hook.
+- `page.tsx` + `navigation.ts`: add a "Line-up-ul meu" section and a nav item. These are shared files, so this branch is their only owner while it is open.
 
-**Implementation notes:** dedup state is updated at *production* time (`_record_line`) since windows are processed in order; processed items (lyric lines / instrumental markers) are buffered in `stage._pending` with absolute timestamps and drained by `_consume_transcribed` at `EMIT_POLL_SEC` cadence.
+### Phase 5: Verification & handoff
+- `npm run lint` and `npm run build` in `desktop-web`.
+- Small self-check script for `lineup.ts` (overlap, containment, after-midnight, same stage, 3-way). The repo has no test runner, so don't add a framework just for this.
+- Run the main backend locally if its deps install: `GET /api/festival` returns ids and durations; the delay endpoint sends `SCHEDULE_DELAY` on `/ws/public`. Two browser tabs: star a set in tab A, announce a delay in `/ops`, and tab A gets the toast while a tab without the favorite gets nothing.
+- Report `READY_FOR_MANUAL_TEST` per `docs/REPO_MAP_AND_INTEGRATION.md`, then open the PR.
 
-**Tests:** `backend/tests/test_pipeline.py` — `LookaheadPipelineTests` (producer bounded by `PROCESS_AHEAD_SEC`; lines emitted at timestamps; instrumental fires on empty processed window).
-
-**Exit criteria:** unit tests above pass; `python -m unittest tests.test_music_queue tests.test_pipeline` green (no GPU models needed). ✅ met.
-
-### Phase 2 — Batch translation per window — DONE
-
-**Files:** `booth_simulator.py`, `translator.py` · **Depends on:** Phase 1 (replaces the per-line loop inside the refactored `_process_window`)
-
-- In `_process_window`, replace the per-line `translate_line` loop with **one `translate_batch` call** for all lines of the window (the method already existed for the LRC path).
-- For lines missing from a partial batch result, retry them **concurrently** via `asyncio.gather` of `translate_line` (bounded), then emit.
-- Keep the Argos/`none` fallback semantics and `translation_source` reporting unchanged.
-- With look-ahead, batch latency is hidden; batching alone still cuts per-window translation from N sequential calls to ~1.
-
-**Implementation notes:** the batch result's language code takes precedence over the ASR one; empty windows skip translation entirely; `latency_ms` is captured once per window at production time. No changes were needed in `translator.py` (`translate_batch` was reused as-is).
-
-**Tests:** `backend/tests/test_pipeline.py` — `BatchWindowTranslationTests` (batch used once per window; missing lines retried concurrently — verified both calls in flight; full-LLM-failure still falls back per line with `"source": "none"` preserved).
-
-**Exit criteria:** batch-translation tests pass alongside Phase 1 tests. ✅ met.
-
-### Phase 3 — Bounded identification wait (startup) — DONE
-
-**Files:** `booth_simulator.py`, `config.py` · **Depends on:** nothing (independent of Phases 1–2, but lands after them to avoid conflicts in `_run`)
-
-- `_run` waits for `_id_task` only up to `ID_WAIT_SEC` (config key already present in `config.py`, default ~3 s).
-- If identification finishes later and no lyric line has been emitted yet, switch to the synced-lyrics path (`_play_synced`) from that point; otherwise the ASR path continues uninterrupted.
-- Keeps Shazam/LRCLIB benefits when they resolve fast, removes the 30 s stall for unmatched songs.
-
-**Tests:** extend `backend/tests/test_pipeline.py`:
-
-- Identification timeout starts ASR path and late LRC match switches over before first emission.
-
-**Implementation notes:** `_identify` sets `_lrc_ready` once synced lyrics are found; until the first ASR line is shown, the consumer's wait wakes on it and `_play_transcribed` returns `True` (producer cancelled) so `_run` calls `_play_synced(from_sec=playhead)`, skipping LRC lines that already ended. Instrumental markers do not count as an emitted line.
-
-**Tests:** `BoundedIdentificationWaitTests` — ID timeout starts ASR and a late LRC match switches before the first line; unmatched song does not stall playback; late match after the first ASR line keeps ASR.
-
-**Exit criteria:** ID-wait tests pass; full suite still green. ✅ met.
-
-### Phase 4 — Docs — DONE
-
-**Files:** `docs/ARCHITECTURE_AND_PLAN.md`, `IMPROVEMENT_PLAN.md` (both under `live-music-translation/`) · **Depends on:** Phases 1–3 (documents final behavior)
-
-- Update `live-music-translation/docs/ARCHITECTURE_AND_PLAN.md` §3 pipeline diagram + new config knobs (`PROCESS_AHEAD_SEC`, `ID_WAIT_SEC`).
-- Note in `IMPROVEMENT_PLAN.md` history section (short addendum).
-
-**Exit criteria:** docs reflect the shipped pipeline and config surface. ✅ met.
-
-### Phase 5 — Manual verification (end-to-end) — TODO
-
-**Depends on:** Phases 1–4
-
-- Start backend, play `5GANG - FOCURI` at 1.0x via the queue/UI; confirm lyrics appear near their sung timestamps and `latency_ms` stays well under the lead window.
-
-**Exit criteria:** target track plays with lyrics near their sung timestamps; no startup stall for unmatched songs.
-
-## Live-feed mode (truly live input, no file)
-
-The look-ahead optimization only works because the uploaded file is fully decoded in memory. With a genuinely live source (DJ line-in, stream ingest), audio arrives in real time:
-
-- **Latency floor:** `window fill (10 s) + UVR + Whisper + batch translation` ≈ 11–12 s behind the music with current 10 s windows; ~6 s with a 5 s window config at some context-quality cost. Make `CHUNK_SEC`/`STRIDE_SEC` env-configurable so this is tunable per venue. (`CHUNK_SEC` and `PROCESS_AHEAD_SEC` are already env-configurable; `STRIDE_SEC` is derived from `CHUNK_SEC - OVERLAP_SEC`.)
-- **Same producer/consumer split, different clock:** the abstraction stays — file mode paces the consumer to the playhead; live mode fills a rolling buffer from the capture and the consumer emits lines *as soon as they are ready* (no timestamp pacing possible). "Consumer waits for the buffer" (the graceful-degradation path) is exactly live behavior.
-- **LRC fast path matters more live:** once identified, synced lyrics display on time regardless of source; ASR is only the unknown-track fallback. The bounded ID wait (item 3) must not gate a live feed — identification runs concurrently from the first captured seconds.
-- **Backpressure policy:** if the GPU falls behind real time, the rolling buffer must not grow unbounded — drop the oldest unprocessed window and emit a `stage_status` warning (new, small).
-- **Scope decision (resolved): structure-only.** This pass stays file-only, but the producer/consumer refactor keeps the audio source behind a clean boundary so a live capture (sounddevice line-in or chunk ingest) can be plugged in later without rework. No new dependencies in this pass.
-
-## Notes / rejected options
-
-- Rejected for quality policy (user said keep quality): `beam_size=1`, skipping UVR, smaller Whisper model, Argos-first translation.
-- Throughput check: docs budget UVR ≈0.6 s and Whisper ≈1 s per 10 s window ⇒ pipeline sustains >5x real time, so a 20 s lead should hold even on slower GPUs; if it doesn't, behavior degrades gracefully to today's lag.
-- Out of scope: temp-file I/O in UVR wrapper, model warm-up changes, UI changes.
+## Out of scope (note in PR)
+- Push notifications while the site is closed (needs a service worker, VAPID keys and server-side subscriptions).
+- Mobile app (`mobile-app/`) favorites. It can later subscribe to `/ws/public` the same way.
+- Organizer view of how many users starred a set (would need server-side favorites).
+- #7 Social Line-up Sharing. It builds on this module's favorites; do it as a separate branch after this merges.
