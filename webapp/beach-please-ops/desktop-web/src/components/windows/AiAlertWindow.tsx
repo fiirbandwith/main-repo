@@ -13,7 +13,7 @@ export function AiAlertWindow({ alert, onReanalyze }: AiAlertWindowProps) {
     <section className="view-section" aria-label="Fereastra Analiză AI Aglomerație">
       <div className="panel-box panel-box--full">
         <div className="panel-header">
-          <span>6. ANALIZĂ AI AGLOMERAȚIE (LLM)</span>
+          <span>5. ANALIZĂ AI AGLOMERAȚIE (LLM)</span>
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
             <span className="ops-badge-inverted">
               RISC: {alert?.riskLevel || "EVALUARE..."}

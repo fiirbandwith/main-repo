@@ -20,7 +20,7 @@ Aplicația `desktop-web` este acum portalul unificat Next.js:
 | **Desktop Web** | **Next.js (App Router + TypeScript)** | Portalul public pentru participanți și panoul operatorilor cu ferestrele operaționale și modulele opționale de muzică live / crowd intelligence. (`desktop-web/`) |
 | **Mobile Teren** | **React Native + Expo (SDK 58)** | Aplicație mobilă pentru echipele din teren (stewarzi, securitate, coordonatori zone) cu hartă densități live, alerte AI și program. (`mobile-app/`) |
 | **Backend Local** | **FastAPI + Uvicorn (Python)** | API REST modular + server WebSockets + orchestrare AI + adaptor bază de date. (`backend/`) |
-| **AI & Computer Vision** | **OpenCV + YOLOv8 (`ultralytics`)** | Analiza fluxurilor video CCTV (`#cctv-stream-container`), detecția persoanelor cu bounding boxes, estimarea densității (%) și generarea recomandărilor AI de securitate (`#llm-analysis-container`). (`backend/app/ai/`) |
+| **AI** | **Alertă AI** | Generarea recomandărilor AI de securitate (`#llm-analysis-container`). (`backend/app/ai/`) |
 | **Database** | **Supabase Free (PostgreSQL + Realtime)** | Persistență în cloud + Row-Level Security + Realtime subscriptions, cu **fallback automat local JSON** (`backend/data/local_state.json`) dacă nu sunt configurate cheile Supabase. (`supabase/`) |
 | **Real-time** | **WebSockets (`/ws/ops`)** | Sincronizare instantanee bi-direcțională între Desktop, Mobile, modulul AI și alte sub-proiecte conectate. (`backend/app/ws/`) |
 | **Maps** | **MapLibre GL JS** | Hartă interactivă a perimetrului festivalului din Costinești (`[28.6368, 43.9476]`) cu strat GeoJSON heatmap + mod schiță tactică offline. (`desktop-web/src/components/windows/HeatmapWindow.tsx`) |
@@ -42,7 +42,7 @@ beach-please-ops/
 │   ├── migrations/
 │   │   └── 001_init_schema.sql                # Tabele PostgreSQL, politici RLS și Supabase Realtime
 │   └── seed.sql                               # Date inițiale (Program, Repere, Zone, Ghid, Heatmap)
-├── backend/                                   # Server FastAPI local + OpenCV/YOLO + WebSockets
+├── backend/                                   # Server FastAPI local + WebSockets
 │   ├── requirements.txt
 │   ├── run.py
 │   └── app/
@@ -57,14 +57,12 @@ beach-please-ops/
 │       ├── ws/
 │       │   └── manager.py                     # ConnectionManager WebSockets
 │       ├── ai/
-│       │   ├── vision_detector.py             # Modul OpenCV + YOLOv8 (detecție persoane & bounding boxes)
 │       │   └── crowd_advisor.py               # Modul Analiză AI Aglomerație & Recomandări Securitate
 │       └── api/v1/
 │           ├── router.py                      # Agregare routere modulare
 │           ├── cms.py                         # Fereastra 1–4: Program, Repere, Zone, Ghid
-│           ├── heatmap.py                     # Fereastra 7: Hartă & Heatmap densități
-│           ├── cctv.py                        # Fereastra 5: Camere Video CCTV + frame-uri YOLO
-│           ├── ai_alerts.py                   # Fereastra 6: Alertă AI (LLM / Heuristic Advisor)
+│           ├── heatmap.py                     # Fereastra 6: Hartă & Heatmap densități
+│           ├── ai_alerts.py                   # Fereastra 5: Alertă AI (LLM / Heuristic Advisor)
 │           └── integration.py                 # API Federat pentru combinarea cu alte proiecte
 ├── desktop-web/                               # Aplicația Desktop Next.js
 │   ├── vercel.json
@@ -121,7 +119,7 @@ Interfața Next.js integrează serviciile opționale fără a muta serviciile Py
 - `/live-lyrics` — ecran public simplificat cu piesa curentă și versurile EN/RO. Butonul opțional **♫ Muzică** (oprit implicit) redă piesa scenei, sincronizată cu versurile.
 - `/ops` → **Consolă Muzică Live** — coadă partajată MP3/WAV pentru simularea inputului audio; coada și fișierele sunt păstrate de serviciul Live Lyrics până când operatorul șterge elementele. Limită: 250 MiB per fișier.
 - `/ops` → **Crowd Intelligence** — camere, analiză cadru/video, densitate, cozi și heatmap FCI suprapus peste harta festivalului.
-- `/harta` rămâne harta publică. Feed-urile CCTV și detecțiile individuale sunt doar în panoul operatorilor.
+- `/harta` rămâne harta publică. Feed-urile și detecțiile individuale sunt doar în panoul operatorilor.
 
 Pornește serviciile opționale separat:
 
@@ -174,9 +172,8 @@ Scanează codul QR cu aplicația **Expo Go** pe Android/iOS.
 3. **3. Zone Festival (`win-zone`)**: Editare nume, descriere și listă de facilități pentru cele 4 zone (`ZONA 01` – `ZONA 04`).
 4. **4. Întrebări Ghid (`win-ghid`)**: Editare răspunsuri automate pentru participanți (`intrare`, `bratara`, `plaja`, `transport` + răspuns general).
    * *Bara comună CMS (`CmsToolbar`)*: **SALVEAZĂ PE SITE ✓** (persistă în DB și emite `CMS_UPDATED` pe WebSocket), **COPIAZĂ BACKUP** (JSON în clipboard) și **REVINO LA INIȚIAL** (confirmare în 2 pași).
-5. **5. Camere Video (`win-cctv` / `#cctv-stream-container`)**: Selectare între cele 4 camere (`Cam 1 — Scenă`, `Cam 2 — Intrare`, `Cam 3 — Plajă`, `Cam 4 — Mâncare`), afișare cadru procesat de **OpenCV + YOLOv8** cu bounding boxes pe persoane, număr persoane detectate și buton **SINCRONIZEAZĂ ÎN HEATMAP ↑**.
-6. **6. Alertă AI (`win-ai` / `#llm-analysis-container`)**: Populează automat `#llm-status-slot` (**STARE ZONĂ**) și `#llm-advice-slot` (**RECOMANDĂRI PENTRU ECHIPA DE SECURITATE**) pe baza densităților din teren și a detecțiilor video.
-7. **7. Hartă & Heatmap (`win-harta`)**: Hartă interactivă **MapLibre GL JS** centrată pe Costinești cu strat heatmap GeoJSON + mod schiță tactică, preseturi rapide (*Concert Principal*, *Apus pe Plajă*, *Pauză & Mâncare*) și slidere live per zonă sincronizate în timp real pe Desktop și Mobile.
+5. **5. Alertă AI (`win-ai` / `#llm-analysis-container`)**: Populează automat `#llm-status-slot` (**STARE ZONĂ**) și `#llm-advice-slot` (**RECOMANDĂRI PENTRU ECHIPA DE SECURITATE**) pe baza densităților din teren.
+6. **6. Hartă & Heatmap (`win-harta`)**: Hartă interactivă **MapLibre GL JS** centrată pe Costinești cu strat heatmap GeoJSON + mod schiță tactică, preseturi rapide (*Concert Principal*, *Apus pe Plajă*, *Pauză & Mâncare*) și slidere live per zonă sincronizate în timp real pe Desktop și Mobile.
 
 ---
 
@@ -187,7 +184,7 @@ Base URL local: `http://localhost:8000`
 ### A. Sistem & Sănătate
 | Metodă | Endpoint | Descriere |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Verifică starea serverului, modul de stocare (`supabase` vs `local`), backend-ul AI (`OpenCV/YOLO`) și numărul de clienți WebSocket activi. |
+| `GET` | `/health` | Verifică starea serverului, modul de stocare (`supabase` vs `local`) și numărul de clienți WebSocket activi. |
 
 ### B. CMS Site Public (`/api/v1/cms`) — Ferestrele 1–4
 | Metodă | Endpoint | Body / Params | Descriere |
@@ -197,21 +194,14 @@ Base URL local: `http://localhost:8000`
 | `PUT` | `/api/v1/cms` | `FestivalCmsData` (JSON) | Salvează modificările în Supabase/local și emite evenimentul WebSocket `CMS_UPDATED`. |
 | `POST` | `/api/v1/cms/reset` | — | Resetează toate datele CMS la valorile implicite din `index.html` și emite `CMS_UPDATED`. |
 
-### C. Hartă & Heatmap (`/api/v1/heatmap`) — Fereastra 7
+### C. Hartă & Heatmap (`/api/v1/heatmap`) — Fereastra 6
 | Metodă | Endpoint | Body / Params | Descriere |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/heatmap` | — | Returnează lista celor 5 zone din Costinești (`id`, `name`, `x`, `y`, `lat`, `lng`, `density`, `capacity`, `exitNote`). |
 | `PATCH` | `/api/v1/heatmap` | `{"updates": {"main-stage": 85}, "source": "manual"}` | Actualizează densitatea (0–100%) pentru una sau mai multe zone, recalculează alerta AI și emite `HEATMAP_UPDATED` + `AI_ALERT_UPDATED`. |
 | `POST` | `/api/v1/heatmap/preset` | `{"preset": "concert" \| "apus" \| "pauza"}` | Aplică unul dintre cele 3 scenarii predefinite ale serii. |
 
-### D. Camere Video CCTV & OpenCV/YOLO (`/api/v1/cctv`) — Fereastra 5
-| Metodă | Endpoint | Descriere |
-| :--- | :--- | :--- |
-| `GET` | `/api/v1/cctv/cameras` | Listează camerele configurate (`cam-1` .. `cam-4`) și zona asociată fiecăreia. |
-| `GET` | `/api/v1/cctv/cameras/{camera_id}/detection` | Rulează inferența OpenCV + YOLOv8 pe camera specificată și returnează `personCount`, `estimatedDensity`, `inferenceMs` și lista `boxes` (`x1, y1, x2, y2, confidence`). |
-| `GET` | `/api/v1/cctv/cameras/{camera_id}/frame.jpg` | Returnează cadrul JPEG adnotat vizual cu bounding boxes și telemetrie HUD. |
-
-### E. Analiză AI Aglomerație (`/api/v1/ai`) — Fereastra 6
+### D. Analiză AI Aglomerație (`/api/v1/ai`) — Fereastra 5
 | Metodă | Endpoint | Descriere |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/ai/alert` | Returnează evaluarea curentă (`riskLevel`, `targetZone`, `peakDensity`, `zoneStatus`, `securityAdvice`). |
@@ -221,7 +211,7 @@ Base URL local: `http://localhost:8000`
 | Metodă | Endpoint | Autentificare | Descriere |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/integration/manifest` | Public | *Service Discovery*: expune capabilitățile și rutele acestui modul către alte proiecte din echipă. |
-| `GET` | `/api/v1/integration/snapshot` | Public | Returnează întreaga stare a sistemului (`cms` + `heatmap` + `cameras` + `aiAlert`) într-un singur apel JSON. |
+| `GET` | `/api/v1/integration/snapshot` | Public | Returnează întreaga stare a sistemului (`cms` + `heatmap` + `aiAlert`) într-un singur apel JSON. |
 | `POST` | `/api/v1/integration/events` | Header `X-Module-Key` | Primește evenimente de la alte proiecte (ex. validări brățări NFC la porți, rapoarte din aplicația participanților) și actualizează automat heatmap-ul. |
 | `GET` | `/api/v1/integration/events` | Public | Listează ultimele 50 de evenimente primite de la modulele partenere. |
 
@@ -229,7 +219,6 @@ Base URL local: `http://localhost:8000`
 La conectare, clientul primește automat mesajul `INITIAL_STATE`. Ulterior primește în timp real:
 * `CMS_UPDATED` — datele publice au fost salvate/resetate;
 * `HEATMAP_UPDATED` — densitățile zonelor s-au modificat;
-* `CCTV_DETECTION` — telemetrie nouă OpenCV/YOLO de la camere;
 * `AI_ALERT_UPDATED` — recomandări noi pentru echipa de securitate;
 * `EXTERNAL_MODULE_EVENT` — eveniment primit de la un alt sub-proiect.
 
@@ -269,4 +258,4 @@ Acest proiect a fost gândit ca un **modul decuplat (plug-and-play)** în cadrul
 3. **Integrare la nivel de Bază de Date (Supabase Free):**
    Orice alt proiect al echipei se poate conecta la aceeași instanță Supabase și poate citi direct tabelele `public.festival_cms_state` (pentru a afișa programul pe site-ul public al participanților) sau `public.zone_densities` / `public.ai_alerts`.
 4. **Integrare la nivel de UI (Next.js):**
-   Fiecare fereastră din `desktop-web/src/components/windows/` (`ProgramWindow`, `HeatmapWindow`, `CctvWindow`, `AiAlertWindow` etc.) este o componentă React izolată ce poate fi importată direct într-un alt dashboard Next.js.
+   Fiecare fereastră din `desktop-web/src/components/windows/` (`ProgramWindow`, `HeatmapWindow`, `AiAlertWindow` etc.) este o componentă React izolată ce poate fi importată direct într-un alt dashboard Next.js.

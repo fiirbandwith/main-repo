@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AiCrowdAlert,
-  CameraDetectionResult,
-  CameraInfo,
   FestivalCmsData,
   FeedbackAlert,
   FeedbackSummary,
@@ -15,13 +13,11 @@ interface OpsSocketHandlers {
   onInitialState?: (payload: {
     cms: FestivalCmsData;
     heatmap: HeatmapZone[];
-    cameras: CameraInfo[];
     aiAlert: AiCrowdAlert;
     feedbackSummary: FeedbackSummary;
   }) => void;
   onCmsUpdated?: (cms: FestivalCmsData) => void;
   onHeatmapUpdated?: (zones: HeatmapZone[]) => void;
-  onCctvDetection?: (det: CameraDetectionResult) => void;
   onAiAlertUpdated?: (alert: AiCrowdAlert) => void;
   onFeedbackUpdated?: (summary: FeedbackSummary) => void;
   onFeedbackAlert?: (alert: FeedbackAlert) => void;
@@ -65,9 +61,6 @@ export function useOpsSocket(handlers: OpsSocketHandlers) {
                 break;
               case "HEATMAP_UPDATED":
                 handlersRef.current.onHeatmapUpdated?.(msg.data);
-                break;
-              case "CCTV_DETECTION":
-                handlersRef.current.onCctvDetection?.(msg.data);
                 break;
               case "AI_ALERT_UPDATED":
                 handlersRef.current.onAiAlertUpdated?.(msg.data);

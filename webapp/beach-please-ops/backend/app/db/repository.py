@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional
 from app.core.config import settings
 from app.models.schemas import (
     AiCrowdAlert,
-    CameraInfo,
     FestivalCmsData,
     HeatmapZone,
 )
@@ -185,40 +184,6 @@ DEFAULT_SEED: Dict[str, Any] = {
             "source": "seed",
         },
     ],
-    "cameras": [
-        {
-            "id": "cam-1",
-            "name": "CAMERA 1: SCENA PRINCIPALĂ",
-            "shortLabel": "Cam 1 — Scenă",
-            "zoneId": "main-stage",
-            "source": "synthetic://main-stage",
-            "maxCapacity": 250,
-        },
-        {
-            "id": "cam-2",
-            "name": "CAMERA 2: INTRAREA NORD",
-            "shortLabel": "Cam 2 — Intrare",
-            "zoneId": "intrare-nord",
-            "source": "synthetic://intrare-nord",
-            "maxCapacity": 120,
-        },
-        {
-            "id": "cam-3",
-            "name": "CAMERA 3: ZONA DE PLAJĂ",
-            "shortLabel": "Cam 3 — Plajă",
-            "zoneId": "beach-zone",
-            "source": "synthetic://beach-zone",
-            "maxCapacity": 180,
-        },
-        {
-            "id": "cam-4",
-            "name": "CAMERA 4: ZONA MÂNCARE",
-            "shortLabel": "Cam 4 — Mâncare",
-            "zoneId": "food-chill",
-            "source": "synthetic://food-chill",
-            "maxCapacity": 160,
-        },
-    ],
 }
 
 
@@ -384,18 +349,6 @@ class FestivalRepository:
 
         self._save_local(self._state)
         return self.get_heatmap_zones()
-
-    # --------------------------------------------------------------------------
-    # CAMERE CCTV
-    # --------------------------------------------------------------------------
-    def get_cameras(self) -> List[CameraInfo]:
-        return [CameraInfo(**c) for c in self._state["cameras"]]
-
-    def get_camera(self, camera_id: str) -> Optional[CameraInfo]:
-        for cam in self._state["cameras"]:
-            if cam["id"] == camera_id:
-                return CameraInfo(**cam)
-        return None
 
     # --------------------------------------------------------------------------
     # ALERTE AI & EVENIMENTE EXTERNE

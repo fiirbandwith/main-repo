@@ -3,7 +3,6 @@ export type MainTabId =
   | "win-repere"
   | "win-zone"
   | "win-ghid"
-  | "win-cctv"
   | "win-ai"
   | "win-harta"
   | "win-live-music"
@@ -54,26 +53,6 @@ export interface HeatmapZone {
   capacity: number;
   exitNote: string;
   source?: string;
-}
-
-export interface CameraInfo {
-  id: string;
-  name: string;
-  shortLabel: string;
-  zoneId: string;
-  source: string;
-  maxCapacity: number;
-}
-
-export interface CameraDetectionResult {
-  cameraId: string;
-  cameraName: string;
-  zoneId: string;
-  personCount: number;
-  estimatedDensity: number;
-  detectorBackend: string;
-  inferenceMs: number;
-  timestamp: string;
 }
 
 export interface AiCrowdAlert {

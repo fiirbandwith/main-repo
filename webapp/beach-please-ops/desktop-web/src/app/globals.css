@@ -474,62 +474,6 @@ body {
   resize: vertical;
 }
 
-.camera-buttons-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.9rem;
-  margin-bottom: 1.2rem;
-  flex-shrink: 0;
-}
-
-@media (min-width: 1024px) {
-  .camera-buttons-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-.cam-btn {
-  min-height: 48px;
-  background-color: var(--c-surface-2);
-  color: var(--c-fg);
-  border: 2px solid var(--c-line-soft);
-  padding: 0.45rem 0.75rem;
-  text-align: left;
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.cam-btn:hover {
-  border-color: var(--c-line-strong);
-}
-
-.cam-btn.active {
-  background-color: var(--c-accent);
-  color: var(--c-bg);
-  border-color: var(--c-accent);
-}
-
-.integration-slot {
-  flex: 1;
-  width: 100%;
-  min-height: 300px;
-  border: 2px solid var(--c-line);
-  background-color: var(--c-bg);
-  padding: 0.9rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  overflow: hidden;
-}
-
 .slot-id-badge {
   border: 1px solid var(--c-line);
   padding: 0.2rem 0.55rem;
