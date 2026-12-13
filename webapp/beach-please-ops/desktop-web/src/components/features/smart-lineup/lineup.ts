@@ -31,3 +31,68 @@ export function displayStart(item: Timed): string {
   const window = effectiveWindow(item);
   return window ? formatClock(window.start) : item.time;
 }
+
+export type Slot = Timed & Pick<ScheduleItem, "id" | "title" | "place">;
+
+export const WALK_MIN = 5;
+
+export type Suggestion =
+  | { kind: "same-stage" }
+  | { kind: "split"; segments: Array<{ item: Slot; from: number; to: number }> };
+
+/**
+ * Perechi care se suprapun: parcurge în ordinea orei de început și compară fiecare set
+ * cu cel încă în desfășurare care se termină cel mai târziu.
+ */
+export function detectConflicts(favorites: Slot[]): Array<[Slot, Slot]> {
+  const timed = favorites
+    .flatMap((item) => {
+      const window = effectiveWindow(item);
+      return window ? [{ item, ...window }] : [];
+    })
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const pairs: Array<[Slot, Slot]> = [];
+  let running: (typeof timed)[number] | undefined;
+  for (const next of timed) {
+    if (running && next.start < running.end) pairs.push([running.item, next.item]);
+    if (!running || next.end > running.end) running = next;
+  }
+  return pairs;
+}
+
+/** Cum împarți timpul între două seturi; `null` dacă nu se suprapun. */
+export function suggestSplit(a: Slot, b: Slot, walkMin = WALK_MIN): Suggestion | null {
+  const wa = effectiveWindow(a);
+  const wb = effectiveWindow(b);
+  if (!wa || !wb) return null;
+
+  const [first, second] = [
+    { item: a, ...wa },
+    { item: b, ...wb },
+  ].sort((x, y) => x.start - y.start || y.end - x.end);
+  const overlapStart = second.start;
+  const overlapEnd = Math.min(first.end, second.end);
+  if (overlapEnd <= overlapStart) return null;
+  if (a.place.trim().toLowerCase() === b.place.trim().toLowerCase()) return { kind: "same-stage" };
+
+  const firstLength = first.end - first.start;
+  const secondLength = second.end - second.start;
+  const contained = second.end <= first.end && secondLength < firstLength;
+  const segments = contained
+    ? [
+        // Setul scurt integral, restul celui lung înainte și după.
+        { item: first.item, from: first.start, to: second.start - walkMin },
+        { item: second.item, from: second.start, to: second.end },
+        { item: first.item, from: second.end + walkMin, to: first.end },
+      ]
+    : (() => {
+        const middle = Math.floor((overlapStart + overlapEnd) / 2);
+        return [
+          { item: first.item, from: first.start, to: middle },
+          { item: second.item, from: middle + walkMin, to: second.end },
+        ];
+      })();
+
+  return { kind: "split", segments: segments.filter((segment) => segment.to > segment.from) };
+}

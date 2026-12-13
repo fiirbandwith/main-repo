@@ -51,7 +51,7 @@ Source: `docs/MISSING_FEATURES.md` §5 (status 🔴, target `webapp/`), base com
 - `ProgramWindow`: a "Durată (min)" field, quick delay buttons `+5 / +10 / +15 / +30 / Reset` that call the delay endpoint right away (no Publish needed), a badge showing the original and new time, HH:MM validation, `crypto.randomUUID()` ids for new rows, and React keys by `id`.
 - Toast confirmation through the existing `showToast` in `ops/page.tsx`.
 
-### Phase 4: Attendee UI (public site)
+### Phase 4: Attendee UI (public site) — DONE
 New module `desktop-web/src/components/features/smart-lineup/`:
 - `lineup.ts`: pure functions `toFestivalMinutes`, `effectiveWindow`, `detectConflicts(favorites)`, `suggestSplit(a, b, walkMin)`.
   - Split rule: in the overlap `[max(startA,startB), min(endA,endB)]`, stay at A until the overlap midpoint, walk (5 min default), then catch the rest of B. If one set fully contains the other, watch the shorter one fully and the rest of the longer one. Same stage plus overlap is a data error: flag it and don't suggest.

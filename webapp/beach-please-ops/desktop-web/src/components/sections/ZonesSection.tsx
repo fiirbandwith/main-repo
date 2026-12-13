@@ -18,7 +18,7 @@ export default function ZonesSection({ zones }: { zones: Zone[] }) {
 
   return (
     <section id="sec-zone" className="page-section">
-      <SectionHead tag="04 // ZONELE DIN FESTIVAL" title="UNDE NE VEDEM" />
+      <SectionHead tag="05 // ZONELE DIN FESTIVAL" title="UNDE NE VEDEM" />
 
       <div className="zones-grid">
         {zones.map((zone, index) => {
