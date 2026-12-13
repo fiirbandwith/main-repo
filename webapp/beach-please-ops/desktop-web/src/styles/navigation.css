@@ -192,13 +192,21 @@
   border-top: 3px solid transparent;
   color: var(--text-muted);
   font-family: var(--font-display);
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   cursor: pointer;
   padding: 0.35rem 0.15rem;
+  min-width: 0;
   min-height: 48px;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.bottom-nav-btn span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bottom-nav-btn:hover {

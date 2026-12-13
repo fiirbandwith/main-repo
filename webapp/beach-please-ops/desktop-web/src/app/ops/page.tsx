@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CmsToolbar } from "@/components/CmsToolbar";
 import { SidebarNav } from "@/components/SidebarNav";
 import { AiAlertWindow } from "@/components/windows/AiAlertWindow";
+import { FeedbackWindow } from "@/components/windows/FeedbackWindow";
 import { CctvWindow } from "@/components/windows/CctvWindow";
 import { GhidWindow } from "@/components/windows/GhidWindow";
 import { HeatmapWindow } from "@/components/windows/HeatmapWindow";
@@ -18,6 +19,8 @@ import {
   AiCrowdAlert,
   CameraDetectionResult,
   CameraInfo,
+  FeedbackAlert,
+  FeedbackSummary,
   FestivalCmsData,
   HeatmapZone,
   MainTabId,
@@ -76,6 +79,8 @@ export default function OrganizerDashboardPage() {
   const [cameras, setCameras] = useState<CameraInfo[]>([]);
   const [aiAlert, setAiAlert] = useState<AiCrowdAlert | null>(null);
   const [latestDetection, setLatestDetection] = useState<CameraDetectionResult | null>(null);
+  const [feedbackSummary, setFeedbackSummary] = useState<FeedbackSummary | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [statusText, setStatusText] = useState("Modificările sunt pregătite pentru publicare.");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -102,12 +107,25 @@ export default function OrganizerDashboardPage() {
       });
   }, []);
 
+  useEffect(() => {
+    opsApi.getFeedbackSummary()
+      .then((summary) => {
+        setFeedbackSummary(summary);
+        setFeedbackError(null);
+      })
+      .catch((reason: unknown) => {
+        setFeedbackError(reason instanceof Error ? reason.message : "Feedback-ul live nu este disponibil.");
+      });
+  }, []);
+
   const { connected } = useOpsSocket({
     onInitialState: (state) => {
       setCms(state.cms);
       setHeatmapZones(state.heatmap);
       setCameras(state.cameras);
       setAiAlert(state.aiAlert);
+      setFeedbackSummary(state.feedbackSummary);
+      setFeedbackError(null);
     },
     onCmsUpdated: (updatedCms) => {
       setCms(updatedCms);
@@ -120,6 +138,13 @@ export default function OrganizerDashboardPage() {
     },
     onAiAlertUpdated: (alert) => {
       setAiAlert(alert);
+    },
+    onFeedbackUpdated: (summary) => {
+      setFeedbackSummary(summary);
+      setFeedbackError(null);
+    },
+    onFeedbackAlert: (alert: FeedbackAlert) => {
+      showToast(`${alert.target_team}: ${alert.message}`);
     },
   });
 
@@ -267,6 +292,10 @@ export default function OrganizerDashboardPage() {
 
         {activeTab === "win-ai" && (
           <AiAlertWindow alert={aiAlert} onReanalyze={handleReanalyzeAi} />
+        )}
+
+        {activeTab === "win-feedback" && (
+          <FeedbackWindow summary={feedbackSummary} connected={connected} error={feedbackError} />
         )}
 
         {activeTab === "win-harta" && (

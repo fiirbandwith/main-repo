@@ -6,6 +6,8 @@ import {
   CameraDetectionResult,
   CameraInfo,
   FestivalCmsData,
+  FeedbackAlert,
+  FeedbackSummary,
   HeatmapZone,
 } from "@/types/festival";
 
@@ -15,11 +17,14 @@ interface OpsSocketHandlers {
     heatmap: HeatmapZone[];
     cameras: CameraInfo[];
     aiAlert: AiCrowdAlert;
+    feedbackSummary: FeedbackSummary;
   }) => void;
   onCmsUpdated?: (cms: FestivalCmsData) => void;
   onHeatmapUpdated?: (zones: HeatmapZone[]) => void;
   onCctvDetection?: (det: CameraDetectionResult) => void;
   onAiAlertUpdated?: (alert: AiCrowdAlert) => void;
+  onFeedbackUpdated?: (summary: FeedbackSummary) => void;
+  onFeedbackAlert?: (alert: FeedbackAlert) => void;
 }
 
 export function useOpsSocket(handlers: OpsSocketHandlers) {
@@ -66,6 +71,12 @@ export function useOpsSocket(handlers: OpsSocketHandlers) {
                 break;
               case "AI_ALERT_UPDATED":
                 handlersRef.current.onAiAlertUpdated?.(msg.data);
+                break;
+              case "FEEDBACK_UPDATED":
+                handlersRef.current.onFeedbackUpdated?.(msg.data);
+                break;
+              case "FEEDBACK_ALERT":
+                handlersRef.current.onFeedbackAlert?.(msg.data);
                 break;
             }
           } catch {

@@ -7,7 +7,8 @@ export type MainTabId =
   | "win-ai"
   | "win-harta"
   | "win-live-music"
-  | "win-machine-vision";
+  | "win-machine-vision"
+  | "win-feedback";
 
 export interface HighlightItem {
   time: string;
@@ -81,4 +82,55 @@ export interface AiCrowdAlert {
   securityAdvice: string;
   triggerSource: string;
   timestamp: string;
+}
+
+export type FeedbackCategory = "audio" | "toilets" | "climate" | "staff" | "suggestion";
+
+export interface FeedbackSubmission {
+  category: FeedbackCategory;
+  rating: number;
+  zone_id: string;
+  zone_name: string;
+  comment: string;
+}
+
+export interface FeedbackSummary {
+  updated_at: string;
+  window_minutes: number;
+  total_reports: number;
+  average_rating: number | null;
+  categories: Array<{
+    category: FeedbackCategory;
+    label: string;
+    count: number;
+    average_rating: number | null;
+  }>;
+  locations: Array<{
+    zone_id: string;
+    zone_name: string;
+    count: number;
+    average_rating: number;
+  }>;
+  issues: Array<{
+    category: FeedbackCategory;
+    label: string;
+    zone_id: string;
+    zone_name: string;
+    count: number;
+    average_rating: number;
+  }>;
+  active_alerts: FeedbackAlert[];
+}
+
+export interface FeedbackAlert {
+  id: string;
+  category: FeedbackCategory;
+  label: string;
+  zone_id: string;
+  zone_name: string;
+  count: number;
+  average_rating: number;
+  target_team: string;
+  created_at: string;
+  message: string;
 }

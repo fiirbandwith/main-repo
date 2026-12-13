@@ -32,7 +32,7 @@
   backdrop-filter: blur(8px);
   border-top: 2px solid var(--border-primary);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .main-content {

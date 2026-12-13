@@ -29,6 +29,12 @@ const ICONS: Record<string, ReactNode> = {
         <circle cx="12" cy="11" r="2" />
     </>
   ),
+  "sec-feedback": (
+    <>
+      <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" />
+      <path d="M5 12h3l2-3 3 6 2-3h4" />
+    </>
+  ),
   "map": (
     <>
       <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />

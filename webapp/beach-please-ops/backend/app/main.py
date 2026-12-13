@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.crowd_advisor import crowd_advisor
 from app.ai.vision_detector import vision_detector
+from app.api.v1.feedback import build_feedback_summary
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.repository import repository
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
                     "heatmap": [z.model_dump() for z in zones],
                     "cameras": [c.model_dump() for c in repository.get_cameras()],
                     "aiAlert": alert.model_dump(),
+                    "feedbackSummary": build_feedback_summary(repository.get_feedback_reports()),
                 },
             )
 

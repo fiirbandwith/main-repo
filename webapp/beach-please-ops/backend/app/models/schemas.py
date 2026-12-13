@@ -1,5 +1,5 @@
 from typing import Dict, List, Literal, Optional, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ==============================================================================
@@ -118,3 +118,19 @@ class ExternalEventIn(BaseModel):
     sourceModule: str = Field(..., examples=["ticketing-nfc", "attendee-mobile", "emergency-dispatch"])
     eventType: str = Field(..., examples=["GATE_CHECKIN_BURST", "ZONE_DENSITY_REPORT", "MEDICAL_INCIDENT"])
     payload: Dict[str, Any] = Field(default_factory=dict)
+
+
+FeedbackCategory = Literal["audio", "toilets", "climate", "staff", "suggestion"]
+
+
+class FeedbackSubmission(BaseModel):
+    category: FeedbackCategory
+    rating: int = Field(..., ge=1, le=5)
+    zone_id: str = Field(..., min_length=1, max_length=80)
+    zone_name: str = Field(..., min_length=1, max_length=120)
+    comment: str = Field("", max_length=300)
+
+    @field_validator("zone_id", "zone_name", "comment", mode="before")
+    @classmethod
+    def trim_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value

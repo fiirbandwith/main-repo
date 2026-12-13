@@ -4,6 +4,8 @@ import type {
   AiCrowdAlert,
   CameraDetectionResult,
   CameraInfo,
+  FeedbackSubmission,
+  FeedbackSummary,
   FestivalCmsData,
   HeatmapZone,
 } from "@/types/festival";
@@ -61,6 +63,11 @@ export const opsApi = {
   getCameras: () => requestOpsApi<CameraInfo[]>("/cctv/cameras"),
 
   getAiAlert: () => requestOpsApi<AiCrowdAlert>("/ai/alert"),
+
+  getFeedbackSummary: () => requestOpsApi<FeedbackSummary>("/feedback/summary"),
+
+  submitFeedback: (feedback: FeedbackSubmission) =>
+    requestOpsApi<{ report_id: string; summary: FeedbackSummary }>("/feedback", "POST", feedback),
 
   triggerAiAnalyze: () =>
     requestOpsApi<AiCrowdAlert>("/ai/analyze", "POST"),
