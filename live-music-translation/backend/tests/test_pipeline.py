@@ -303,6 +303,99 @@ class BatchWindowTranslationTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class BoundedIdentificationWaitTests(unittest.IsolatedAsyncioTestCase):
+    """Phase 3: playback waits at most ID_WAIT_SEC for identification; a late
+    synced-lyrics match takes over only before the first ASR line."""
+
+    async def _run_stage(self, id_delay, asr_line_start, lrc):
+        messages = []
+
+        async def broadcast(stage_id: str, message: dict) -> None:
+            messages.append(message)
+
+        stage = booth_simulator.BoothStage("test-stage", broadcast)
+        track = {"track_id": "shz_1", "title": "T", "artist": "A", "source": "shazamio"}
+
+        async def slow_identify(*args, **kwargs):
+            await asyncio.sleep(id_delay)
+            return track
+
+        transcribe_calls = []
+
+        def fake_transcribe(mono, prompt=""):
+            transcribe_calls.append(prompt)
+            if len(transcribe_calls) == 1:
+                return (
+                    [{"start": asr_line_start, "end": asr_line_start + 0.5, "text": "asr line"}],
+                    "ro",
+                )
+            return ([], "ro")
+
+        ok = {"en": "x", "ro": "y", "source": "llm"}
+        with (
+            patch.object(booth_simulator, "ID_WAIT_SEC", 0.05),
+            patch.object(booth_simulator, "CHUNK_SEC", 4.0),
+            patch.object(booth_simulator, "STRIDE_SEC", 4.0),
+            patch.object(booth_simulator, "identify_track", AsyncMock(side_effect=slow_identify)),
+            patch.object(booth_simulator, "fetch_synced_lyrics", AsyncMock(return_value=lrc)),
+            patch.object(booth_simulator.vocal_separator, "separate", side_effect=lambda a, sr: a),
+            patch.object(booth_simulator.transcriber, "transcribe", side_effect=fake_transcribe),
+            patch.object(
+                booth_simulator.translator,
+                "translate_batch",
+                AsyncMock(side_effect=lambda texts, *a: ("ro", {i: ok for i in range(len(texts))})),
+            ),
+            patch.object(booth_simulator.translator, "translate_line", AsyncMock(return_value=ok)),
+        ):
+            # 4x playback: the 10 s track runs in ~2.5 s of wall time.
+            started = time.monotonic()
+            await stage.start(np.zeros((1, 44_100 * 10), dtype=np.float32), 44_100, "t.mp3", 4.0)
+            await stage._task
+        segments = [m["payload"] for m in messages if m["type"] == "lyric_segment"]
+        return messages, segments, transcribe_calls, started
+
+    async def test_id_timeout_starts_asr_and_late_lrc_match_switches_before_first_line(self) -> None:
+        # Identification resolves at ~0.2 s wall (~0.8 s playhead), after the
+        # 0.05 s bound but before the first ASR line (2.0 s playhead).
+        lrc = [
+            {"start": 0.0, "end": 0.5, "text": "already past"},
+            {"start": 1.0, "end": 9.0, "text": "salut"},
+        ]
+        messages, segments, transcribe_calls, _ = await self._run_stage(
+            id_delay=0.2, asr_line_start=2.0, lrc=lrc
+        )
+
+        # The ID wait timed out, so the ASR path had started.
+        self.assertGreaterEqual(len(transcribe_calls), 1)
+        # The late match took over: only synced lines from the playhead onward
+        # are sent, the line that already ended is skipped, no ASR line shown.
+        self.assertEqual(
+            [(s["lyrics_source"], s["raw_transcript"]) for s in segments], [("lrc", "salut")]
+        )
+        self.assertEqual(messages[-1]["payload"]["state"], "stopped")
+
+    async def test_unmatched_song_does_not_stall_playback(self) -> None:
+        # Identification would take far longer than the track itself.
+        _, segments, transcribe_calls, started = await self._run_stage(
+            id_delay=60.0, asr_line_start=0.5, lrc=[]
+        )
+
+        self.assertGreaterEqual(len(transcribe_calls), 1)
+        self.assertEqual([s["lyrics_source"] for s in segments], ["asr"])
+        # The 10 s track at 4x finishes in ~2.5 s, not after identification.
+        self.assertLess(time.monotonic() - started, 5.0)
+
+    async def test_late_lrc_match_after_first_asr_line_keeps_asr(self) -> None:
+        # First ASR line at 0.5 s playhead (~0.125 s wall); the match lands at
+        # ~0.5 s wall, after that line was shown, so ASR continues.
+        lrc = [{"start": 3.0, "end": 9.0, "text": "salut"}]
+        _, segments, _, _ = await self._run_stage(id_delay=0.5, asr_line_start=0.5, lrc=lrc)
+
+        self.assertEqual(
+            [(s["lyrics_source"], s["raw_transcript"]) for s in segments], [("asr", "asr line")]
+        )
+
+
 class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
     async def test_reads_title_and_artist_from_shazam_track_fields(self) -> None:
         shazam_module = types.ModuleType("shazamio")

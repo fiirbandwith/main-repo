@@ -42,21 +42,35 @@ To avoid CUDA Out-Of-Memory (OOM) errors when running vocal separation, speech-t
        │
        ▼
 [TrackIdentifier]  shazamio (0s, then 30s) -> ID3 tags -> filename
-       │           emits `track_detected`
+       │           emits `track_detected`; playback waits at most ID_WAIT_SEC (3s)
+       │           for it, identification keeps running in the background
        ▼
 [LyricsProvider]   LRCLIB synced lyrics, duration within 5s
        │
        ├── found ──► send each line when the playhead reaches it
        │             (whole song translated ahead, 15 lines per LLM call)
        │
-       └── not found ──► 10s window / 2s overlap, processed once it has played
+       └── not found / not yet ──► 10s window / 2s overlap, look-ahead producer
+                         processes windows up to PROCESS_AHEAD_SEC (20s) ahead of the playhead:
                          UVR vocals -> resample 16k mono -> faster-whisper (any language)
                          hallucination filter + overlap dedup
+                         -> one batch LLM translation per window (missing lines retried concurrently)
+                         consumer emits each line when the playhead reaches its timestamp
+                         late synced-lyrics match before the first ASR line -> switch to LRC
+                         from the current playhead (lines that already ended are skipped)
        ▼
 [Translator]       llama-server -> EN + RO; Argos (English sources only) as fallback
        ▼
 [WebSocket Hub]    ws://localhost:8090/ws/v1/live-lyrics?stage_id=main-stage
 ```
+
+Latency knobs (`backend/app/config.py`, env-overridable):
+
+| Variable | Default | Effect |
+| :--- | :--- | :--- |
+| `ID_WAIT_SEC` | `3.0` | Longest playback waits for Shazam/LRCLIB before starting the ASR path. |
+| `PROCESS_AHEAD_SEC` | `20.0` | How far ahead of the playhead UVR + Whisper may run. Lower it on slower GPUs; if the GPU falls behind, lines are emitted as soon as they are ready. |
+| `CHUNK_SEC` | `10.0` | ASR window length (`STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC`). |
 
 ---
 

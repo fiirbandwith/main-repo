@@ -21,8 +21,9 @@ When mounting the Stage Live Lyrics component:
 - Send `"ping"` text frames as a heartbeat; the server replies `"pong"`.
 
 ## Lyric Segment Fields
-- `lyrics_source`: `lrc` (real synced lyrics, on time) or `asr` (speech-to-text; arrives up to
-  about 10s plus processing after it was sung).
+- `lyrics_source`: `lrc` (real synced lyrics, on time) or `asr` (speech-to-text; for uploaded
+  files it is processed ahead and arrives near its sung timestamp, or as soon as it is ready if
+  the GPU falls behind).
 - `translation_source`: `llm`, `argos` or `none`. With `none`, `translations.en` / `ro` may be empty:
   show `raw_transcript`.
 - `detected_language`: ISO 639-1 code, or `und` when unknown.

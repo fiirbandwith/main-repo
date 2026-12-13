@@ -1,10 +1,13 @@
 # Plan: Speed up live-music-translation (window lag + translation latency)
 
-> **Status (2026-12-13):** Phases 1 and 2 are **implemented**.
+> **Status (2026-12-13):** Phases 1–4 are **implemented**; Phase 5 (manual end-to-end check) is pending.
 > - **Phase 1** (look-ahead processing pipeline) shipped in commit `fe552ef` — `_play_transcribed` is a producer/consumer split bounded by `PROCESS_AHEAD_SEC`; covered by `LookaheadPipelineTests` in `backend/tests/test_pipeline.py`.
 > - **Phase 2** (batch translation per window) is implemented on top: `_process_window` makes one `translator.translate_batch` call per window, retries lines missing from a partial result concurrently via `asyncio.gather`, and keeps Argos/`none` fallback semantics and `translation_source` reporting unchanged; covered by `BatchWindowTranslationTests`.
 > - Full backend suite green: `python -m unittest discover tests` from `live-music-translation/backend` (23 tests, no GPU models needed).
-> - **Phases 3–5 are not yet done.** Note: `ID_WAIT_SEC` already exists in `backend/app/config.py`, but `_run` still awaits the whole identification task unbounded — Phase 3 still needs the bounded-wait logic and its tests.
+> - **Phase 3** (bounded identification wait): `_run` waits for `_id_task` at most `ID_WAIT_SEC`; a late synced-lyrics match switches to `_play_synced(from_sec=playhead)` only if no ASR line was emitted yet (the consumer wakes early on `_lrc_ready`); covered by `BoundedIdentificationWaitTests`.
+> - **Phase 4** (docs): `live-music-translation/docs/ARCHITECTURE_AND_PLAN.md` §3 diagram + config knobs table, `IMPROVEMENT_PLAN.md` addendum, `AGENTS.md` `asr` timing note.
+> - Full backend suite: 26 tests green.
+> - **Phase 5 is not yet done** (needs GPU models + llama-server on the target machine).
 
 ## Problem
 
@@ -64,7 +67,7 @@ Split `_play_transcribed` into producer/consumer:
 
 **Exit criteria:** batch-translation tests pass alongside Phase 1 tests. ✅ met.
 
-### Phase 3 — Bounded identification wait (startup) — TODO
+### Phase 3 — Bounded identification wait (startup) — DONE
 
 **Files:** `booth_simulator.py`, `config.py` · **Depends on:** nothing (independent of Phases 1–2, but lands after them to avoid conflicts in `_run`)
 
@@ -76,16 +79,20 @@ Split `_play_transcribed` into producer/consumer:
 
 - Identification timeout starts ASR path and late LRC match switches over before first emission.
 
-**Exit criteria:** ID-wait tests pass; full suite still green.
+**Implementation notes:** `_identify` sets `_lrc_ready` once synced lyrics are found; until the first ASR line is shown, the consumer's wait wakes on it and `_play_transcribed` returns `True` (producer cancelled) so `_run` calls `_play_synced(from_sec=playhead)`, skipping LRC lines that already ended. Instrumental markers do not count as an emitted line.
 
-### Phase 4 — Docs — TODO
+**Tests:** `BoundedIdentificationWaitTests` — ID timeout starts ASR and a late LRC match switches before the first line; unmatched song does not stall playback; late match after the first ASR line keeps ASR.
+
+**Exit criteria:** ID-wait tests pass; full suite still green. ✅ met.
+
+### Phase 4 — Docs — DONE
 
 **Files:** `docs/ARCHITECTURE_AND_PLAN.md`, `IMPROVEMENT_PLAN.md` (both under `live-music-translation/`) · **Depends on:** Phases 1–3 (documents final behavior)
 
 - Update `live-music-translation/docs/ARCHITECTURE_AND_PLAN.md` §3 pipeline diagram + new config knobs (`PROCESS_AHEAD_SEC`, `ID_WAIT_SEC`).
 - Note in `IMPROVEMENT_PLAN.md` history section (short addendum).
 
-**Exit criteria:** docs reflect the shipped pipeline and config surface.
+**Exit criteria:** docs reflect the shipped pipeline and config surface. ✅ met.
 
 ### Phase 5 — Manual verification (end-to-end) — TODO
 
