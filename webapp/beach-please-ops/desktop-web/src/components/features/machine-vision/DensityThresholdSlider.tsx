@@ -41,7 +41,8 @@ export default function DensityThresholdSlider({
         id="fci-density-threshold"
         type="range"
         min="0.1"
-        max="6"
+        // A saved threshold above 6 (old slider went to 10) must still show correctly.
+        max={Math.max(6, value ?? 0)}
         step="0.1"
         value={draft}
         disabled={disabled || value == null}
