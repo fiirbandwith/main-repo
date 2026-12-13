@@ -6,7 +6,6 @@ import { toFestivalMinutes } from "@/components/features/smart-lineup/lineup";
 import { SidebarNav } from "@/components/SidebarNav";
 import { AiAlertWindow } from "@/components/windows/AiAlertWindow";
 import { FeedbackWindow } from "@/components/windows/FeedbackWindow";
-import { CctvWindow } from "@/components/windows/CctvWindow";
 import { GhidWindow } from "@/components/windows/GhidWindow";
 import { HeatmapWindow } from "@/components/windows/HeatmapWindow";
 import MachineVisionPanel from "@/components/features/machine-vision/MachineVisionPanel";
@@ -18,8 +17,6 @@ import { opsApi } from "@/lib/api";
 import { useOpsSocket } from "@/lib/useOpsSocket";
 import {
   AiCrowdAlert,
-  CameraDetectionResult,
-  CameraInfo,
   FeedbackAlert,
   FeedbackSummary,
   FestivalCmsData,
@@ -92,9 +89,7 @@ export default function OrganizerDashboardPage() {
   }, [activeTab]);
   const [cms, setCms] = useState<FestivalCmsData>(FALLBACK_CMS);
   const [heatmapZones, setHeatmapZones] = useState<HeatmapZone[]>([]);
-  const [cameras, setCameras] = useState<CameraInfo[]>([]);
   const [aiAlert, setAiAlert] = useState<AiCrowdAlert | null>(null);
-  const [latestDetection, setLatestDetection] = useState<CameraDetectionResult | null>(null);
   const [feedbackSummary, setFeedbackSummary] = useState<FeedbackSummary | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [statusText, setStatusText] = useState("Modificările sunt pregătite pentru publicare.");
@@ -115,13 +110,11 @@ export default function OrganizerDashboardPage() {
     Promise.all([
       opsApi.getCms(),
       opsApi.getHeatmap(),
-      opsApi.getCameras(),
       opsApi.getAiAlert(),
     ])
-      .then(([cmsData, zonesData, camsData, alertData]) => {
+      .then(([cmsData, zonesData, alertData]) => {
         setCms(cmsData);
         setHeatmapZones(zonesData);
-        setCameras(camsData);
         setAiAlert(alertData);
       })
       .catch(() => {
@@ -144,7 +137,6 @@ export default function OrganizerDashboardPage() {
     onInitialState: (state) => {
       setCms(state.cms);
       setHeatmapZones(state.heatmap);
-      setCameras(state.cameras);
       setAiAlert(state.aiAlert);
       setFeedbackSummary(state.feedbackSummary);
       setFeedbackError(null);
@@ -154,9 +146,6 @@ export default function OrganizerDashboardPage() {
     },
     onHeatmapUpdated: (updatedZones) => {
       setHeatmapZones(updatedZones);
-    },
-    onCctvDetection: (det) => {
-      setLatestDetection(det);
     },
     onAiAlertUpdated: (alert) => {
       setAiAlert(alert);
@@ -243,11 +232,6 @@ export default function OrganizerDashboardPage() {
     }
   };
 
-  const handleSyncVisionToHeatmap = async (zoneId: string, density: number) => {
-    await handleUpdateZoneDensity(zoneId, density);
-    showToast(`Densitatea din YOLO (${density}%) a fost sincronizată pe hartă ✓`);
-  };
-
   const handleReanalyzeAi = async () => {
     try {
       const freshAlert = await opsApi.triggerAiAnalyze();
@@ -316,14 +300,6 @@ export default function OrganizerDashboardPage() {
             onChangeDefault={(defaultGuideAnswer) =>
               updateDraft({ defaultGuideAnswer })
             }
-          />
-        )}
-
-        {activeTab === "win-cctv" && (
-          <CctvWindow
-            cameras={cameras}
-            latestDetection={latestDetection}
-            onApplyDensityFromVision={handleSyncVisionToHeatmap}
           />
         )}
 

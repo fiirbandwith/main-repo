@@ -98,40 +98,7 @@ class HeatmapPresetRequest(BaseModel):
 
 
 # ==============================================================================
-# 3. CAMERE VIDEO CCTV + OPENCV & YOLO (Fereastra 5)
-# ==============================================================================
-class BoundingBox(BaseModel):
-    x1: int
-    y1: int
-    x2: int
-    y2: int
-    confidence: float
-    label: str = "person"
-
-
-class CameraInfo(BaseModel):
-    id: str
-    name: str
-    shortLabel: str
-    zoneId: str
-    source: str
-    maxCapacity: int
-
-
-class CameraDetectionResult(BaseModel):
-    cameraId: str
-    cameraName: str
-    zoneId: str
-    personCount: int
-    estimatedDensity: int
-    detectorBackend: str
-    inferenceMs: float
-    boxes: List[BoundingBox] = Field(default_factory=list)
-    timestamp: str
-
-
-# ==============================================================================
-# 4. ANALIZĂ AI AGLOMERAȚIE / LLM (Fereastra 6)
+# 3. ANALIZĂ AI AGLOMERAȚIE / LLM (Fereastra 6)
 # ==============================================================================
 class AiCrowdAlert(BaseModel):
     riskLevel: Literal["SCĂZUT", "MODERAT", "RIDICAT", "CRITIC"]
@@ -145,7 +112,7 @@ class AiCrowdAlert(BaseModel):
 
 
 # ==============================================================================
-# 5. INTEGRARE CU ALTE PROIECTE (FEDERATION / EVENT BUS)
+# 4. INTEGRARE CU ALTE PROIECTE (FEDERATION / EVENT BUS)
 # ==============================================================================
 class ExternalEventIn(BaseModel):
     sourceModule: str = Field(..., examples=["ticketing-nfc", "attendee-mobile", "emergency-dispatch"])

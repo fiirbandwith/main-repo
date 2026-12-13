@@ -163,39 +163,5 @@
       "capacity": 2500,
       "exitNote": "Capacitate în limite normale."
     }
-  ],
-  "cameras": [
-    {
-      "id": "cam-1",
-      "name": "CAMERA 1: SCENA PRINCIPALĂ",
-      "shortLabel": "Cam 1 — Scenă",
-      "zoneId": "main-stage",
-      "source": "synthetic://main-stage",
-      "maxCapacity": 250
-    },
-    {
-      "id": "cam-2",
-      "name": "CAMERA 2: INTRAREA NORD",
-      "shortLabel": "Cam 2 — Intrare",
-      "zoneId": "intrare-nord",
-      "source": "synthetic://intrare-nord",
-      "maxCapacity": 120
-    },
-    {
-      "id": "cam-3",
-      "name": "CAMERA 3: ZONA DE PLAJĂ",
-      "shortLabel": "Cam 3 — Plajă",
-      "zoneId": "beach-zone",
-      "source": "synthetic://beach-zone",
-      "maxCapacity": 180
-    },
-    {
-      "id": "cam-4",
-      "name": "CAMERA 4: ZONA MÂNCARE",
-      "shortLabel": "Cam 4 — Mâncare",
-      "zoneId": "food-chill",
-      "source": "synthetic://food-chill",
-      "maxCapacity": 160
-    }
   ]
 }

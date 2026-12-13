@@ -25,7 +25,6 @@ async def get_module_manifest():
         "capabilities": [
             "public-festival-cms",
             "realtime-crowd-heatmap",
-            "opencv-yolo-cctv-analytics",
             "ai-security-advisor",
             "websocket-event-bus",
             "live-feedback-pulse",
@@ -33,7 +32,6 @@ async def get_module_manifest():
         "endpoints": {
             "cms": "/api/v1/cms",
             "heatmap": "/api/v1/heatmap",
-            "cctv": "/api/v1/cctv/cameras",
             "aiAlert": "/api/v1/ai/alert",
             "webhookIn": "/api/v1/integration/events",
             "snapshot": "/api/v1/integration/snapshot",
@@ -53,7 +51,6 @@ async def get_full_system_snapshot():
         "storageMode": repository.storage_mode,
         "cms": repository.get_cms().model_dump(),
         "heatmap": [z.model_dump() for z in zones],
-        "cameras": [c.model_dump() for c in repository.get_cameras()],
         "aiAlert": alert.model_dump(),
     }
 

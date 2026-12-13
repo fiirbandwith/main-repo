@@ -15,12 +15,6 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
 
-    # OpenCV + YOLO
-    YOLO_MODEL_PATH: str = "yolov8n.pt"
-    YOLO_CONFIDENCE: float = 0.35
-    ENABLE_BACKGROUND_CV_WORKER: bool = True
-    CV_TICK_SECONDS: float = 3.0
-
     # LLM opțional pentru Alertă AI (Fereastra 6)
     LLM_API_URL: str = ""
     LLM_API_KEY: str = ""

@@ -3,8 +3,6 @@ import { FESTIVAL_DATA } from "@/lib/data/festival";
 import type { FestivalData } from "@/lib/types";
 import type {
   AiCrowdAlert,
-  CameraDetectionResult,
-  CameraInfo,
   FeedbackSubmission,
   FeedbackSummary,
   FestivalCmsData,
@@ -68,8 +66,6 @@ export const opsApi = {
   applyPreset: (preset: HeatmapPreset) =>
     requestOpsApi<HeatmapZone[]>("/heatmap/preset", "POST", { preset }),
 
-  getCameras: () => requestOpsApi<CameraInfo[]>("/cctv/cameras"),
-
   getAiAlert: () => requestOpsApi<AiCrowdAlert>("/ai/alert"),
 
   getFeedbackSummary: () => requestOpsApi<FeedbackSummary>("/feedback/summary"),
@@ -79,14 +75,6 @@ export const opsApi = {
 
   triggerAiAnalyze: () =>
     requestOpsApi<AiCrowdAlert>("/ai/analyze", "POST"),
-
-  getCameraDetection: (cameraId: string) =>
-    requestOpsApi<CameraDetectionResult>(
-      `/cctv/cameras/${encodeURIComponent(cameraId)}/detection`
-    ),
-
-  getCameraFrameUrl: (cameraId: string, frameTick: number) =>
-    `${OPS_API_URL}/cctv/cameras/${encodeURIComponent(cameraId)}/frame.jpg?t=${frameTick}`,
 };
 
 /**
