@@ -17,6 +17,9 @@ const ICONS: Record<string, ReactNode> = {
         <path d="M8 2v4M16 2v4M3 10h18" />
     </>
   ),
+  "sec-lineup": (
+    <polygon points="12 3 14.8 8.8 21 9.6 16.5 14 17.6 20.5 12 17.4 6.4 20.5 7.5 14 3 9.6 9.2 8.8" />
+  ),
   "sec-ghid": (
     <>
       <circle cx="12" cy="12" r="9" />

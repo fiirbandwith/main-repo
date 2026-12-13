@@ -1,3 +1,4 @@
+import { withScheduleDefaults } from "@/components/features/smart-lineup/lineup";
 import { FESTIVAL_DATA } from "@/lib/data/festival";
 import type { FestivalData } from "@/lib/types";
 import type {
@@ -48,6 +49,13 @@ export const opsApi = {
   saveCms: (cms: FestivalCmsData) =>
     requestOpsApi<FestivalCmsData>("/cms", "PUT", cms),
 
+  delaySchedule: (itemId: string, delayMin: number) =>
+    requestOpsApi<FestivalCmsData>(
+      `/cms/schedule/${encodeURIComponent(itemId)}/delay`,
+      "POST",
+      { delayMin }
+    ),
+
   resetCms: () => requestOpsApi<FestivalCmsData>("/cms/reset", "POST"),
 
   getHeatmap: () => requestOpsApi<HeatmapZone[]>("/heatmap"),
@@ -86,7 +94,8 @@ export async function getFestivalData(): Promise<FestivalData> {
       signal: AbortSignal.timeout(1500)
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()) as FestivalData;
+    const data = (await res.json()) as FestivalData;
+    return { ...data, schedule: data.schedule.map(withScheduleDefaults) };
   } catch {
     return FESTIVAL_DATA;
   }

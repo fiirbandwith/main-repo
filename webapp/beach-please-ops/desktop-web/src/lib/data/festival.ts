@@ -13,6 +13,9 @@ export const FESTIVAL_DATA: FestivalData = {
   ],
   schedule: [
     {
+      id: "17-30-deschiderea-portilor-warm-up",
+      durationMin: 105,
+      delayMin: 0,
       time: "17:30",
       title: "Deschiderea Porților & Warm-Up",
       place: "Intrarea Nord",
@@ -20,6 +23,9 @@ export const FESTIVAL_DATA: FestivalData = {
       desc: "Accesul în festival, preluarea brățărilor și primele seturi chill aproape de nisip."
     },
     {
+      id: "19-15-session-pe-nisip",
+      durationMin: 90,
+      delayMin: 0,
       time: "19:15",
       title: "Session pe Nisip",
       place: "Beach Stage",
@@ -27,6 +33,9 @@ export const FESTIVAL_DATA: FestivalData = {
       desc: "Atmosferă relaxată de după-amiază cu picioarele în nisip și băuturi reci."
     },
     {
+      id: "20-45-apus-la-malul-marii",
+      durationMin: 90,
+      delayMin: 0,
       time: "20:45",
       title: "Apus la Malul Mării",
       place: "Main Stage",
@@ -34,6 +43,9 @@ export const FESTIVAL_DATA: FestivalData = {
       desc: "Cel mai fotografiat moment al serii: muzică live chiar când soarele coboară peste mare."
     },
     {
+      id: "23-00-headliner-show",
+      durationMin: 120,
+      delayMin: 0,
       time: "23:00",
       title: "Headliner Show",
       place: "Main Stage",
@@ -41,6 +53,9 @@ export const FESTIVAL_DATA: FestivalData = {
       desc: "Momentul principal al nopții, cu scenografie completă, lasere și mii de oameni în fața scenei."
     },
     {
+      id: "01-45-afterparty-pana-la-rasarit",
+      durationMin: 240,
+      delayMin: 0,
       time: "01:45",
       title: "Afterparty până la Răsărit",
       place: "Zona Plajă",
