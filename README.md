@@ -137,7 +137,7 @@ Check that these endpoints respond:
 | Local LLM (when configured) | `http://localhost:8080/health` |
 | Webapp | `http://localhost:3000` |
 
-Then test the public pages, the music queue (upload, reorder, play, stop, skip, remove), and Crowd Intelligence (camera selection, image/video analysis, map placement, and FOV drawing). Test `/live-lyrics` while audio is playing to check track and lyric updates. For a production frontend build, stop the development server and run:
+Then test the public pages, the music queue (upload, reorder, play, stop, skip, remove), and Crowd Intelligence (camera selection, image/video analysis, map placement, and FOV drawing). Test `/live-lyrics` while audio is playing to check track and lyric updates; turn on **♫ Muzică** there to hear the stage in sync with the lyrics (mute the `/ops` preview to avoid hearing it twice). For a production frontend build, stop the development server and run:
 
 ```powershell
 Set-Location C:\Users\<you>\main-repo\webapp\beach-please-ops\desktop-web

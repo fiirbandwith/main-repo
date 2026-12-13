@@ -50,7 +50,7 @@ Frontend-ul se conectează deja la backend-ul principal pe `NEXT_PUBLIC_API_URL`
 
 Contractul de integrare documentat:
 
-- REST: `GET /api/v1/booth/state?stage_id=<id>`, `POST /api/v1/booth/simulate`, `POST /api/v1/booth/stop`.
+- REST: `GET /api/v1/booth/state?stage_id=<id>`, `POST /api/v1/booth/simulate`, `POST /api/v1/booth/stop`, `GET /api/v1/booth/audio?stage_id=<id>` (muzica opțională din `/live-lyrics`).
 - WebSocket: `/ws/v1/live-lyrics?stage_id=<id>`.
 - Evenimente: `track_detected`, `lyric_segment`, `stage_status`.
 - Configurația web documentată pentru integrare: `NEXT_PUBLIC_LYRICS_API_URL` și `NEXT_PUBLIC_LYRICS_WS_URL`.

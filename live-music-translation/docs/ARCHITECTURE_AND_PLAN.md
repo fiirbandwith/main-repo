@@ -160,6 +160,11 @@ Stops active playback simulation for a stage and flushes buffers.
 - **Body (`application/json`):** `{"stage_id": "main-stage"}`
 - **Response (`200 OK`):** `{"status": "stopped", "stage_id": "main-stage"}`
 
+#### `GET /api/v1/booth/audio?stage_id=main-stage`
+Returns the file being streamed (`audio/mpeg` or `audio/wav`) so attendees can optionally hear it in
+sync with the lyrics; `404` when nothing is playing. Seek to `position_sec` from `/state` and play at
+`playback_speed`.
+
 #### `GET /api/v1/booth/state?stage_id=main-stage`
 Hydrates initial UI state when a festival attendee opens the live lyrics page mid-song.
 - **Response (`200 OK`):**
@@ -167,6 +172,8 @@ Hydrates initial UI state when a festival attendee opens the live lyrics page mi
   {
     "stage_id": "main-stage",
     "is_playing": true,
+    "position_sec": 51.3,
+    "playback_speed": 1.0,
     "current_track": {
       "track_id": "shz_9841231",
       "title": "Levels",

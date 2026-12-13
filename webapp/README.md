@@ -10,6 +10,8 @@ Proiectul păstrează o singură aplicație: `beach-please-ops`. Este varianta m
 - `http://localhost:3000/ops` — panoul organizatorilor
 - Backend comun: `http://localhost:8000`
 
+`beach_please_costinesti_ui_synced.html` este o versiune separată, într-un singur fișier, a interfeței pentru participanți (program, ghid, zone, hartă). Se deschide direct în browser și nu include versurile live.
+
 Varianta veche `beach-please/` a fost eliminată. Endpoint-ul `/api/festival` transformă datele CMS și coordonatele heatmap din backend în formatul cerut de pagina publică; `/api/v1/cms` este folosit de panoul organizatorilor.
 
 ## Structura repo-ului

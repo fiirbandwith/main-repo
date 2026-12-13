@@ -118,7 +118,7 @@ Harta publică folosește MapLibre ca fundal temporar. Pentru a înlocui fundalu
 
 Interfața Next.js integrează serviciile opționale fără a muta serviciile Python/AI în backend-ul principal:
 
-- `/live-lyrics` — ecran public simplificat cu piesa curentă și versurile EN/RO.
+- `/live-lyrics` — ecran public simplificat cu piesa curentă și versurile EN/RO. Butonul opțional **♫ Muzică** (oprit implicit) redă piesa scenei, sincronizată cu versurile.
 - `/ops` → **Consolă Muzică Live** — coadă partajată MP3/WAV pentru simularea inputului audio; coada și fișierele sunt păstrate de serviciul Live Lyrics până când operatorul șterge elementele. Limită: 250 MiB per fișier.
 - `/ops` → **Crowd Intelligence** — camere, analiză cadru/video, densitate, cozi și heatmap FCI suprapus peste harta festivalului.
 - `/harta` rămâne harta publică. Feed-urile CCTV și detecțiile individuale sunt doar în panoul operatorilor.
@@ -143,7 +143,7 @@ Coordonatele de hartă folosesc `festival_map_studio_project.json` (1400×920) �
 
 1. Pornește backend-ul principal (`8000`), FCI (`8001`), Live Lyrics (`8090`) și Next.js (`3000`).
 2. În `/ops`, încarcă mai multe MP3/WAV, verifică ordinea, mutarea, ștergerea, redarea, stop/skip și faptul că lista rămâne după reload sau deschiderea într-un al doilea browser.
-3. Lasă o piesă să termine și verifică starea „finalizată”; apoi verifică `/live-lyrics` pentru track, segmente EN/RO, starea instrumentală și starea serviciului.
+3. Lasă o piesă să termine și verifică starea „finalizată”; apoi verifică `/live-lyrics` pentru track, segmente EN/RO, starea instrumentală și starea serviciului. Pornește **♫ Muzică** și verifică dacă versurile apar odată cu piesa (dă mute previzualizării din `/ops`).
 4. În `/ops` → **Crowd Intelligence**, alege camera, încarcă o imagine/video, verifică detecțiile și heatmap-ul pe aceeași hartă ca `/harta`, apoi plasează camera și trasează acoperirea FOV. Confirmă că feed-ul/detecțiile sunt etichetate ca demo când nu provin dintr-o cameră reală.
 5. Testează comportamentul cu fiecare serviciu oprit: restul panoului trebuie să rămână utilizabil și să arate serviciul opțional ca indisponibil.
 
