@@ -1,5 +1,7 @@
+import asyncio
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -52,7 +54,10 @@ class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
         transcribe.assert_called_once()
         # Resampling rings at the edges; the body must be the untouched mix.
         self.assertTrue(np.allclose(transcribe.call_args.args[0][100:-100], 1.0, atol=0.01))
-        self.assertEqual(self.messages[0]["type"], "lyric_segment")
+        # The line is buffered for the playhead-paced consumer, not emitted here.
+        self.assertEqual(self.messages, [])
+        self.assertEqual(self.stage._pending[0]["kind"], "line")
+        self.assertEqual(self.stage._pending[0]["text"], "test lyric")
 
     async def test_reports_transcription_failure_to_attendees(self) -> None:
         with (
@@ -72,6 +77,98 @@ class BoothProcessingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.messages[0]["type"], "stage_status")
         self.assertEqual(self.messages[0]["payload"]["state"], "error")
         self.assertIn("Whisper unavailable", self.messages[0]["payload"]["message"])
+
+
+class LookaheadPipelineTests(unittest.IsolatedAsyncioTestCase):
+    """Phase 1: the ASR producer runs ahead of the playhead and the consumer
+    emits lines at their timestamps instead of after the window was heard."""
+
+    async def test_producer_runs_ahead_but_stays_within_process_ahead_bound(self) -> None:
+        stage = booth_simulator.BoothStage("test-stage", AsyncMock())
+        stage.audio = np.zeros((1, 44_100 * 20), dtype=np.float32)
+        stage.sr = 44_100
+        stage._wall_start = time.monotonic()  # playhead frozen at ~0
+
+        with (
+            patch.object(booth_simulator, "CHUNK_SEC", 4.0),
+            patch.object(booth_simulator, "STRIDE_SEC", 4.0),
+            patch.object(booth_simulator, "PROCESS_AHEAD_SEC", 4.0),
+            patch.object(
+                booth_simulator.vocal_separator, "separate", side_effect=lambda a, sr: a
+            ),
+            patch.object(
+                booth_simulator.transcriber, "transcribe", return_value=([], "en")
+            ) as transcribe,
+        ):
+            task = asyncio.create_task(stage._produce_windows())
+            await asyncio.sleep(0.3)
+            # Windows [0,4] and [4,8] pass the bound (targets -4 and 0);
+            # [8,12] must wait until the playhead reaches 4 s.
+            self.assertEqual(transcribe.call_count, 2)
+            stage._stop_event.set()
+            await task
+        self.assertEqual(transcribe.call_count, 2)
+
+    async def test_lines_emitted_at_timestamps_and_instrumental_on_empty_window(self) -> None:
+        messages = []  # (wall_time, message)
+
+        async def broadcast(stage_id: str, message: dict) -> None:
+            messages.append((time.monotonic(), message))
+
+        stage = booth_simulator.BoothStage("test-stage", broadcast)
+        audio = np.zeros((1, 44_100 * 10), dtype=np.float32)
+        calls = []
+
+        def fake_transcribe(mono, prompt=""):
+            calls.append(time.monotonic())
+            n = len(calls)
+            if n == 1:
+                return ([{"start": 0.5, "end": 1.5, "text": "hola"}], "es")
+            if n == 2:
+                return ([], "es")  # instrumental window
+            return ([{"start": 0.5, "end": 1.5, "text": "adios"}], "es")
+
+        track = {"track_id": "t1", "title": "T", "artist": "A", "source": "unknown"}
+        with (
+            patch.object(booth_simulator, "CHUNK_SEC", 4.0),
+            patch.object(booth_simulator, "STRIDE_SEC", 4.0),
+            patch.object(booth_simulator.vocal_separator, "separate", side_effect=lambda a, sr: a),
+            patch.object(booth_simulator.transcriber, "transcribe", side_effect=fake_transcribe),
+            patch.object(
+                booth_simulator.translator,
+                "translate_line",
+                AsyncMock(return_value={"en": "x", "ro": "y", "source": "llm"}),
+            ),
+            patch.object(booth_simulator, "identify_track", AsyncMock(return_value=track)),
+        ):
+            # 4x playback: the whole 10 s track runs in ~2.5 s of wall time.
+            await stage.start(audio, 44_100, "t.mp3", 4.0)
+            await stage._task
+
+        start_wall = messages[0][0]  # "playing" status, ~playhead 0
+        elapsed = lambda entry: entry[0] - start_wall
+
+        lines = [entry for entry in messages if entry[1]["type"] == "lyric_segment"]
+        self.assertEqual([ln[1]["payload"]["start_sec"] for ln in lines], [0.5, 8.5])
+        # Line 1 (start 0.5 s) must be emitted long before window [0,4] has
+        # finished playing (>= 1.0 s wall at 4x): look-ahead emission.
+        self.assertLess(elapsed(lines[0]), 0.75)
+        # The instrumental status fires when the playhead passes the empty
+        # window [4,8], i.e. at ~2.0 s wall — after the first line, before the
+        # track ends, and without waiting for the last window to be processed.
+        instrumentals = [
+            entry
+            for entry in messages
+            if entry[1]["type"] == "stage_status" and entry[1]["payload"]["state"] == "instrumental"
+        ]
+        self.assertEqual(len(instrumentals), 1)
+        self.assertGreaterEqual(elapsed(instrumentals[0]), 1.9)
+        # latency_ms reports true processing time, not the deliberate wait
+        # until the timestamp (line 2 is processed ~1.1 s before it is emitted).
+        self.assertLess(lines[1][1]["payload"]["latency_ms"], 500)
+        # All three windows were processed (two lines + one empty window).
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(messages[-1][1]["payload"]["state"], "stopped")
 
 
 class SongIdentifierTests(unittest.IsolatedAsyncioTestCase):
@@ -156,8 +253,8 @@ class TranscriberTests(unittest.TestCase):
 class DedupTests(unittest.IsolatedAsyncioTestCase):
     async def test_overlap_repeat_is_dropped_but_a_later_chorus_is_kept(self) -> None:
         stage = booth_simulator.BoothStage("test-stage", AsyncMock())
-        translation = {"en": "a", "ro": "b", "source": "llm"}
-        await stage._emit_line(6.0, 9.0, "Un sentiment bun", "ro", translation, "asr", 0.0)
+        # Dedup state is recorded at production time, not at emission.
+        stage._record_line(6.0, 9.0, "Un sentiment bun")
 
         self.assertTrue(stage._is_duplicate(8.0, 9.5, "un sentiment bun!"))
         self.assertTrue(stage._is_duplicate(7.0, 9.0, "bun"))

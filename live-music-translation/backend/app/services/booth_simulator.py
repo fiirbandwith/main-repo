@@ -5,8 +5,10 @@ decoded fully into memory, then a playhead advances at `playback_speed`
 (1.0x = real time). The track is identified first, then either:
 
   * synced lyrics found (LRCLIB): each line is sent when the playhead reaches it
-  * otherwise: once a CHUNK_SEC window has played it goes through
-    UVR vocal separation -> resample 16k mono -> faster-whisper (VAD)
+  * otherwise: a producer task walks CHUNK_SEC windows through UVR vocal
+    separation -> resample 16k mono -> faster-whisper (VAD) ahead of the
+    playhead (bounded by PROCESS_AHEAD_SEC), and a playhead-paced consumer
+    emits each processed line at its timestamp instead of after it was heard
 
 Both paths translate to EN/RO and broadcast over WebSocket.
 """
@@ -30,6 +32,7 @@ from scipy.signal import resample_poly
 from app.config import (
     CHUNK_SEC,
     MAX_RECENT_SEGMENTS,
+    PROCESS_AHEAD_SEC,
     SAMPLE_RATE,
     STRIDE_SEC,
     UVR_PAD_SEC,
@@ -51,6 +54,7 @@ from app.services.vocal_separator import vocal_separator
 log = logging.getLogger(__name__)
 
 BATCH_LINES = 15  # synced-lyric lines translated per LLM call
+EMIT_POLL_SEC = 0.05  # consumer poll interval while waiting for the producer
 
 BroadcastFn = Callable[[str, dict], Awaitable[None]]
 CompletionFn = Callable[[], Awaitable[None]]
@@ -98,7 +102,12 @@ class BoothStage:
         self._seg_counter = itertools.count(1)
         self._task: Optional[asyncio.Task] = None
         self._id_task: Optional[asyncio.Task] = None
+        self._producer_task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
+        # Processed ASR items (lyric lines / instrumental markers) waiting for
+        # the playhead-paced consumer; produced in time order, consumed in order.
+        self._pending: deque = deque()
+        self._producer_done = asyncio.Event()
 
         self.audio: Optional[np.ndarray] = None
         self.sr = SAMPLE_RATE
@@ -154,6 +163,8 @@ class BoothStage:
         self._instrumental_active = False
         self._seg_counter = itertools.count(1)
         self._stop_event = asyncio.Event()
+        self._pending.clear()
+        self._producer_done = asyncio.Event()
 
         # Song identification runs once; _run waits for it to pick the lyrics source.
         self._id_task = asyncio.create_task(self._identify(), name=f"id-{self.stage_id}")
@@ -162,7 +173,7 @@ class BoothStage:
     async def stop(self) -> None:
         self.is_playing = False
         self._stop_event.set()
-        for task in (self._task, self._id_task, self._batch_task):
+        for task in (self._task, self._id_task, self._batch_task, self._producer_task):
             if task and not task.done():
                 task.cancel()
                 try:
@@ -172,6 +183,7 @@ class BoothStage:
         self._task = None
         self._id_task = None
         self._batch_task = None
+        self._producer_task = None
 
     # ------------------------------------------------------------------
     async def _identify(self) -> None:
@@ -285,20 +297,71 @@ class BoothStage:
             )
 
     async def _play_transcribed(self) -> None:
+        """Look-ahead producer/consumer split.
+
+        The producer walks windows from t=0 as fast as UVR+Whisper allow but
+        never more than PROCESS_AHEAD_SEC ahead of the playhead; the consumer
+        emits each buffered line when the playhead reaches its timestamp, so
+        lyrics appear on time instead of after they were heard. If the GPU
+        falls behind real time, the consumer simply waits for the next
+        processed window (emit-as-soon-as-ready) — no worse than before.
+        """
+        self._pending.clear()
+        self._producer_done = asyncio.Event()
+        self._producer_task = asyncio.create_task(
+            self._produce_windows(), name=f"asr-producer-{self.stage_id}"
+        )
+        try:
+            await self._consume_transcribed()
+        finally:
+            producer, self._producer_task = self._producer_task, None
+            if producer is not None and not producer.done():
+                producer.cancel()
+            elif producer is not None and not producer.cancelled():
+                producer.exception()  # retrieve to avoid "never retrieved" warnings
+
+    async def _produce_windows(self) -> None:
+        """Process windows ahead of the playhead, bounded by PROCESS_AHEAD_SEC."""
         total = self.duration_sec
         window_start = 0.0
-        while window_start < total:
-            window_end = min(window_start + CHUNK_SEC, total)
-            # A live feed can only be transcribed after it has been heard.
-            if not await self._wait_until(window_end):
+        try:
+            while window_start < total:
+                window_end = min(window_start + CHUNK_SEC, total)
+                # Never run further than PROCESS_AHEAD_SEC ahead of the playhead.
+                if not await self._wait_until(window_start - PROCESS_AHEAD_SEC):
+                    return
+                i0 = int(window_start * self.sr)
+                i1 = int(window_end * self.sr)
+                if i1 > i0:
+                    await self._process_window(window_start, window_end, self.audio[:, i0:i1])
+                window_start += STRIDE_SEC
+        finally:
+            self._producer_done.set()
+
+    async def _consume_transcribed(self) -> None:
+        """Emit processed lines when the playhead reaches their timestamps."""
+        while not self._stop_event.is_set():
+            if self._pending:
+                item = self._pending.popleft()
+                if not await self._wait_until(item["at"]):
+                    return
+                if item["kind"] == "instrumental":
+                    await self._emit_instrumental()
+                else:
+                    await self._emit_line(
+                        item["start"],
+                        item["end"],
+                        item["text"],
+                        item["language"],
+                        item["translation"],
+                        "asr",
+                        latency_ms=item["latency_ms"],
+                    )
+            elif self._producer_done.is_set():
                 return
-            i0 = int(window_start * self.sr)
-            i1 = int(window_end * self.sr)
-            if i1 > i0:
-                await self._process_window(window_start, window_end, self.audio[:, i0:i1])
-            if window_end >= total:
-                return
-            window_start += STRIDE_SEC
+            else:
+                # GPU behind real time: wait for the next processed window.
+                await asyncio.sleep(EMIT_POLL_SEC)
 
     # ------------------------------------------------------------------
     async def _process_window(
@@ -336,11 +399,14 @@ class BoothStage:
             lines, language = await asyncio.to_thread(transcriber.transcribe, mono16, prompt)
 
             if not lines:
-                await self._emit_instrumental()
+                # The consumer fires the instrumental status when the playhead
+                # passes this (processed, empty) window.
+                self._pending.append({"kind": "instrumental", "at": w_end})
                 return
             self._instrumental_active = False
 
-            # 3) Dedup the overlap + translate + broadcast each line
+            # 3) Dedup the overlap + translate; lines are buffered with their
+            #    absolute timestamps and emitted by the playhead-paced consumer.
             for ln in lines:
                 start, end = w_start + ln["start"], w_start + ln["end"]
                 text = ln["text"]
@@ -349,10 +415,30 @@ class BoothStage:
                 translation = await translator.translate_line(
                     text, title, artist, self._prev_lines, language
                 )
-                await self._emit_line(start, end, text, language, translation, "asr", t0)
+                self._record_line(start, end, text)
+                self._pending.append(
+                    {
+                        "kind": "line",
+                        "at": start,
+                        "start": start,
+                        "end": end,
+                        "text": text,
+                        "language": language,
+                        "translation": translation,
+                        # True processing time, captured at production — not at
+                        # emission, which is deliberately delayed to the timestamp.
+                        "latency_ms": int((time.monotonic() - t0) * 1000),
+                    }
+                )
         except Exception as exc:
             log.exception("[%s] window processing failed: %s", self.stage_id, exc)
             await self._status("error", f"Audio processing failed: {exc}")
+
+    def _record_line(self, start: float, end: float, text: str) -> None:
+        """Update dedup state. Done at production time (windows are processed
+        in order), not at emission time, so overlap dedup works look-ahead."""
+        self._last_end = max(self._last_end, end)
+        self._prev_lines = (self._prev_lines + [text])[-5:]
 
     def _is_duplicate(self, start: float, end: float, text: str) -> bool:
         """True only for repeats caused by window overlap; choruses pass."""
@@ -374,8 +460,11 @@ class BoothStage:
         language: str,
         translation: dict,
         lyrics_source: str,
-        t0: float,
+        t0: Optional[float] = None,
+        latency_ms: Optional[int] = None,
     ) -> None:
+        if latency_ms is None:
+            latency_ms = int((time.monotonic() - (t0 or time.monotonic())) * 1000)
         seg = LyricSegment(
             segment_id=f"seg_{next(self._seg_counter):04d}",
             track_id=self.current_track.track_id if self.current_track else None,
@@ -384,12 +473,10 @@ class BoothStage:
             detected_language=language,
             raw_transcript=text,
             translations={"en": translation["en"], "ro": translation["ro"]},
-            latency_ms=int((time.monotonic() - t0) * 1000),
+            latency_ms=latency_ms,
             lyrics_source=lyrics_source,
             translation_source=translation.get("source"),
         )
-        self._last_end = max(self._last_end, end)
-        self._prev_lines = (self._prev_lines + [text])[-5:]
         self.recent_segments.append(seg)
         event = LyricSegmentEvent(stage_id=self.stage_id, payload=seg)
         await self._broadcast(self.stage_id, event.model_dump())

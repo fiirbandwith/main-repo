@@ -37,11 +37,20 @@ ARGOS_MODEL_PATH = AI_PORTABLE / "models" / "en_ro.argosmodel"
 # ---------------------------------------------------------------------------
 SAMPLE_RATE = 44_100          # DJ booth stream rate
 WHISPER_SAMPLE_RATE = 16_000  # faster-whisper input rate
-CHUNK_SEC = 10.0              # sliding window length (longer = better text, more lag)
-OVERLAP_SEC = 2.0             # window overlap for dedup safety
+CHUNK_SEC = float(os.getenv("CHUNK_SEC", "10.0"))    # sliding window length (longer = better text, more lag)
+OVERLAP_SEC = float(os.getenv("OVERLAP_SEC", "2.0"))  # window overlap for dedup safety
 STRIDE_SEC = CHUNK_SEC - OVERLAP_SEC  # 8s between window starts
 UVR_PAD_SEC = 0.5             # extra audio around a window for vocal separation
 TRACK_SNIPPET_SEC = 12.0      # raw-mix snippet used for song identification
+# The ASR producer runs UVR+Whisper ahead of the playhead by at most this much,
+# so lyric lines can be emitted at their timestamps instead of after they were
+# heard. Lower it (or raise CHUNK_SEC) on slower GPUs; behavior degrades to
+# emit-as-soon-as-ready rather than failing.
+PROCESS_AHEAD_SEC = float(os.getenv("PROCESS_AHEAD_SEC", "20.0"))
+# Playback never waits longer than this for Shazam/LRCLIB identification;
+# identification keeps running and can still switch the stage to synced lyrics
+# before the first transcribed line is emitted.
+ID_WAIT_SEC = float(os.getenv("ID_WAIT_SEC", "3.0"))
 MAX_RECENT_SEGMENTS = 50      # kept in-memory for GET /state hydration
 
 # ---------------------------------------------------------------------------
